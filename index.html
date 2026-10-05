@@ -1839,6 +1839,7 @@ let movViagOpts=[];       // opzioni correnti delle chip viaggio, indicizzate pe
 let movAssetAll=false;    // true = mostra anche investimenti/crypto fra gli asset pagabili
 let scadAssetAll=false;   // idem nella modale Scadenze
 let vgRepNomi=[];         // nomi dei viaggi mostrati nel report, indicizzati per l'onclick
+const CLI_CAT='Nutrizionista';   // i nomi dei clienti/pazienti compaiono solo con questa categoria
 let movCliente='';        // cliente selezionato nella modale movimento ('' = nessuno)
 let movCliOpts=[];        // opzioni correnti delle chip cliente, indicizzate per l'onclick
 let movCliAll=false;      // true = mostra tutti i clienti, non solo i recenti
@@ -2324,7 +2325,7 @@ function renderMovCatChips(){
   document.getElementById('m-cat-chips').innerHTML=cats.map(c=>
     `<button type="button" class="mv-chip${c===movCat?' sel':''}" onclick="setMovCat('${c.replace(/'/g,"\\'")}')">${esc(c)}</button>`).join('');
 }
-function setMovCat(c){ movCat=c; renderMovCatChips(); }
+function setMovCat(c){ movCat=c; renderMovCatChips(); renderMovCliChips(); }
 // ── Chip "Viaggio" nella modale movimento ──
 // La lista dei viaggi NON è una chiave nuova in pat4: si ricava dai valori distinti
 // già presenti nei movimenti (stessa filosofia di storicoAggiornamenti()). Così non
@@ -2374,8 +2375,11 @@ const CLI_CHIP=8;
 function renderMovCliChips(){
   const box=document.getElementById('fg-cliente');
   if(!box) return;
-  box.style.display = movTipo==='entrata' ? '' : 'none';
-  if(movTipo!=='entrata') return;
+  // il campo esce solo con la categoria Nutrizionista; se il movimento ha già un cliente
+  // resta visibile, così un'assegnazione esistente non diventa invisibile
+  const campoVisibile = movTipo==='entrata' && (movCat===CLI_CAT || !!movCliente);
+  box.style.display = campoVisibile ? '' : 'none';
+  if(!campoVisibile) return;
   const tutti=clientiElenco();
   let list=[...tutti];
   if(movCliente && !list.includes(movCliente)) list.unshift(movCliente);
@@ -3432,8 +3436,9 @@ function renderClienti(){
   const card=document.getElementById('ent-clienti-card');
   if(!card) return;
   const usata=db.movimenti.some(m=>dimNormalizza(m.cliente));
-  card.style.display=usata?'':'none';
-  if(!usata) return;
+  const visibile=usata && entCat===CLI_CAT;
+  card.style.display=visibile?'':'none';
+  if(!visibile) return;
   const rep=clientiReport(entrateFiltrate());
   const righe=[...rep.righe].sort(cliOrd==='recency'
     ? (a,b)=>b.giorni-a.giorni||b.tot-a.tot
