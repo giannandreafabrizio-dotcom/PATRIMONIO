@@ -1212,11 +1212,11 @@ tbody tr:hover td{background:var(--s2);}
     <div class="card-bd">
       <div class="set-hint">Percentuali target per tipo di asset, decise una volta e usate dal consulente AI per capire quanto ti sei allontanato dal piano. Lascia vuoto quello che non ti interessa fissare — non serve che la somma faccia 100.</div>
       <div class="fr" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:.7rem">
-        <div class="fg"><label>💰 Liquidità %</label><input type="number" id="ao-liquidita" placeholder="—" step="0.1" min="0" max="100"></div>
-        <div class="fg"><label>📈 Investimenti %</label><input type="number" id="ao-investimenti" placeholder="—" step="0.1" min="0" max="100"></div>
-        <div class="fg"><label>₿ Crypto %</label><input type="number" id="ao-crypto" placeholder="—" step="0.1" min="0" max="100"></div>
-        <div class="fg"><label>💳 Wallet %</label><input type="number" id="ao-wallet" placeholder="—" step="0.1" min="0" max="100"></div>
-        <div class="fg"><label>📦 Altro %</label><input type="number" id="ao-altro" placeholder="—" step="0.1" min="0" max="100"></div>
+        <div class="fg"><label>💰 Liquidità %</label><input type="number" id="ao-liquidita" placeholder="—" step="0.1" min="0" max="100" inputmode="decimal"></div>
+        <div class="fg"><label>📈 Investimenti %</label><input type="number" id="ao-investimenti" placeholder="—" step="0.1" min="0" max="100" inputmode="decimal"></div>
+        <div class="fg"><label>₿ Crypto %</label><input type="number" id="ao-crypto" placeholder="—" step="0.1" min="0" max="100" inputmode="decimal"></div>
+        <div class="fg"><label>💳 Wallet %</label><input type="number" id="ao-wallet" placeholder="—" step="0.1" min="0" max="100" inputmode="decimal"></div>
+        <div class="fg"><label>📦 Altro %</label><input type="number" id="ao-altro" placeholder="—" step="0.1" min="0" max="100" inputmode="decimal"></div>
       </div>
       <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
         <button class="btn btn-p" onclick="salvaAllocObiettivo()">Salva</button>
@@ -2363,16 +2363,42 @@ function delAsset(id){
 function openSnap(){
   document.getElementById('snap-data').value=today();
   const list=document.getElementById('snap-list');
-  list.innerHTML=db.assets.map(a=>`
-    <div style="display:flex;align-items:center;gap:.7rem;padding:.55rem .7rem;background:var(--s2);border-radius:8px;border:1px solid var(--border)">
+  list.innerHTML=db.assets.map(a=>{
+    const ult=ultimoSnapshotAsset(a.id);
+    // Tastiera: il tastierino decimale di iOS non ha il segno meno, quindi lo si usa
+    // solo dove il valore non è negativo (un debito resta sulla tastiera completa).
+    const im=(a.eur>=0)?' inputmode="decimal"':'';
+    return `
+    <div style="display:flex;align-items:flex-start;gap:.7rem;padding:.55rem .7rem;background:var(--s2);border-radius:8px;border:1px solid var(--border)">
       <div style="flex:1;min-width:0">
         <div style="font-size:.8rem;font-weight:500">${esc(a.nome)}</div>
-        <div style="font-size:.69rem;color:var(--text3)">${TLABELS[a.tipo]} · attuale: <strong style="color:var(--text2)">${fEUR(a.eur)}</strong></div>
+        <div style="font-size:.69rem;color:var(--text3)">${TLABELS[a.tipo]} · prima: <strong style="color:var(--text2)">${fEUR(a.eur)}</strong>${ult?' · agg. '+fmtDataBreve(ult):''}</div>
       </div>
-      <input type="number" id="sn-${a.id}" placeholder="${a.eur}" step="0.01"
-        style="width:115px;background:var(--s1);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.82rem;padding:.38rem .6rem;outline:none;text-align:right">
-    </div>`).join('');
+      <div style="width:125px;flex-shrink:0;text-align:right">
+        <input type="number" id="sn-${a.id}" placeholder="${a.eur}" step="0.01"${im} oninput="snapDelta('${a.id}')"
+          style="width:100%;background:var(--s1);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.82rem;padding:.38rem .6rem;outline:none;text-align:right">
+        <div id="sd-${a.id}" style="font-size:.69rem;margin-top:.25rem;min-height:1em"></div>
+      </div>
+    </div>`;}).join('');
   document.getElementById('mo-snap').classList.add('open');
+}
+// Sotto il campo: di quanto cambia rispetto al valore di prima, in € e in %.
+// Se la variazione è molto grande avvisa: di solito è uno zero di troppo o di meno.
+const SNAP_AVVISO_PCT=25;
+function snapDelta(id){
+  const a=db.assets.find(x=>x.id===id), inp=document.getElementById('sn-'+id), out=document.getElementById('sd-'+id);
+  if(!a||!inp||!out) return;
+  const v=parseFloat(inp.value);
+  if(isNaN(v)||v===a.eur){ out.innerHTML=''; return; }
+  const d=v-a.eur, sg=d>0?'+':'−';
+  const eur=Math.abs(d).toLocaleString('it-IT',{maximumFractionDigits:2});
+  let txt=sg+eur+' €', warn=false;
+  if(a.eur){
+    const p=d/Math.abs(a.eur)*100;
+    txt+=' ('+sg+Math.abs(p).toLocaleString('it-IT',{maximumFractionDigits:1})+'%)';
+    warn=Math.abs(p)>=SNAP_AVVISO_PCT;
+  }
+  out.innerHTML=`<span class="${d>0?'pos':'neg'}">${txt}</span>`+(warn?`<div style="color:var(--orange)">⚠ variazione grande, controlla</div>`:'');
 }
 function saveSnap(){
   const date=document.getElementById('snap-data').value||today();
