@@ -1235,7 +1235,7 @@ tbody tr:hover td{background:var(--s2);}
         <button class="btn btn-g" onclick="pushToSheets()">⬆ Carica</button>
         <button class="btn btn-g" onclick="pullFromSheets()">⬇ Scarica</button>
       </div>
-      <div class="set-legend"><b>Carica</b> sovrascrive Sheets · <b>Scarica</b> sovrascrive i dati locali · <b>Sincronizza</b> aggiorna a ogni modifica</div>
+      <div class="set-legend"><b>Carica</b> manda qui → foglio · <b>Scarica</b> porta foglio → qui · Il foglio rifiuta i salvataggi partiti da dati vecchi: se usi più dispositivi non si sovrascrivono più a vicenda</div>
     </div>
   </div>
 
@@ -1648,7 +1648,7 @@ function setSyncStatus(ok, msg){
   const dot = document.getElementById('aside-sync-dot');
   const txt = document.getElementById('aside-sync-txt');
   if(dot){ dot.className = 'sync-dot '+(ok?'ok':'err'); }
-  if(txt){ txt.textContent = ok ? 'Sincronizzato' : 'Offline'; }
+  if(txt){ txt.textContent = ok ? 'Sincronizzato' : (conflitto ? 'Da riallineare ⚠' : 'Offline'); }
   updateSettingsStatus();
 }
 
@@ -1668,7 +1668,15 @@ function updateSettingsStatus(){
     <div class="set-stat"><span class="lbl">Script</span><span class="val ${url?'ok':'bad'}">${url ? '✓ Configurato' : '✗ Non configurato'}</span></div>
     <div class="set-stat"><span class="lbl">Google Sheets</span><span class="val ${syncOk?'ok':'bad'}">${syncOk ? '✓ Connesso' : '✗ Solo locale'}</span></div>
     <div class="set-stat"><span class="lbl">Ultimo sync</span><span class="val">${timeStr}</span></div>
-    <div class="set-stat"><span class="lbl">Record</span><span class="val">${db.assets.length} asset · ${db.movimenti.length} mov · ${db.snapshots.length} snap</span></div>`;
+    <div class="set-stat"><span class="lbl">Record</span><span class="val">${db.assets.length} asset · ${db.movimenti.length} mov · ${db.snapshots.length} snap</span></div>
+    <div class="set-stat"><span class="lbl">Versione dati</span><span class="val">${dbRev() ? 'n. '+dbRev() : '— (script da aggiornare)'}</span></div>
+    <div class="set-stat"><span class="lbl">Modifiche da salvare</span><span class="val ${conflitto?'bad':(haModificheDaSalvare()?'':'ok')}">${conflitto ? '⚠ Dati più recenti altrove' : (haModificheDaSalvare() ? 'In attesa del foglio' : '✓ Nessuna')}</span></div>`;
+  const c = localStorage.getItem(CONFL_KEY);
+  if(c){
+    let q=''; try{ q = new Date(JSON.parse(c).quando).toLocaleString('it-IT'); }catch(e){}
+    box.innerHTML += `<div class="set-stat" style="flex-wrap:wrap;gap:.4rem"><span class="lbl">Copia di emergenza</span><span class="val">del ${q}</span>
+      <span style="width:100%;display:flex;gap:.4rem"><button class="btn btn-g" onclick="scaricaCopiaEmergenza()">⬇ Scarica copia</button><button class="btn btn-g" onclick="eliminaCopiaEmergenza()">Elimina</button></span></div>`;
+  }
 }
 
 // ── GOOGLE SHEETS API ──
@@ -1677,33 +1685,131 @@ function updateSettingsStatus(){
 // Vedi incidente 10/08/2026: un iPhone appena configurato ha svuotato il foglio.
 function dbVuoto(){ return !db || !db.assets || db.assets.length === 0; }
 
+// ── VERSIONE DEI DATI (20/12/2026) ──
+// Ogni salvataggio dichiara da quale versione del foglio parte (db._rev). Il server
+// (doPost → controllaVersione_) accetta solo se la versione combacia, poi la
+// incrementa. Così un dispositivo rimasto indietro — il Mac aperto dopo tre settimane,
+// l'iPhone con una scheda vecchia in memoria — non può più sovrascrivere dati più
+// recenti scritti da un altro: è il limite dichiarato in §13 del contesto.
+// Lo stato di sincronizzazione vive in una chiave sua (pat_sync), NON dentro db:
+// "ho modifiche non ancora sul foglio" è un fatto di QUESTO dispositivo.
+const SYNC_KEY = 'pat_sync';
+const CONFL_KEY = 'pat4_conflitto';
+function getSyncMeta(){ try{ return JSON.parse(localStorage.getItem(SYNC_KEY))||{}; }catch(e){ return {}; } }
+function setSyncMeta(p){ const m=Object.assign(getSyncMeta(),p); localStorage.setItem(SYNC_KEY, JSON.stringify(m)); return m; }
+function dbRev(){ return (db && Number.isInteger(db._rev)) ? db._rev : 0; }
+function haModificheDaSalvare(){ return !!getSyncMeta().sporco; }
+let conflitto = null;          // {revFoglio, revQui} finché l'utente non riallinea
+let pushCorrente = null;       // un solo invio alla volta: due invii in volo con la stessa
+let pushAncora = false;        // versione di base farebbero scattare un finto conflitto
+
 async function pushToSheets(){
   const url = getScriptUrl();
-  if(!url){ alert('Configura prima l\'URL dello script nelle Impostazioni.'); return; }
+  if(!url){ alert('Configura prima l\'URL dello script nelle Impostazioni.'); return false; }
   if(dbVuoto()){
     setSyncStatus(false, '⛔ Caricamento bloccato: nessun dato locale');
     alert('⛔ Caricamento annullato.\n\nQuesto dispositivo non ha ancora nessun asset: caricare ora sovrascriverebbe il foglio con dati vuoti.\n\nUsa prima "⬇ Scarica" per portare qui i dati dal foglio.');
     return false;
   }
+  if(conflitto){ mostraConflitto(); return 'conflitto'; }
+  if(pushCorrente){ pushAncora = true; return pushCorrente; }
+  pushCorrente = (async()=>{
+    let esito;
+    do{ pushAncora = false; esito = await pushUnaVolta_(url); }
+    while(esito === true && pushAncora);
+    if(esito === true) setSyncMeta({sporco:false});
+    return esito;
+  })();
+  try{ return await pushCorrente; } finally{ pushCorrente = null; }
+}
+
+async function pushUnaVolta_(url, giaRiprovato){
   setSyncLoading();
+  const base = dbRev();
+  const widPrecedente = getSyncMeta().ultimoWid;
+  const wid = uid();           // identifica QUESTO invio: serve a riconoscere un nostro
+  db._wid = wid;               // salvataggio arrivato al foglio ma la cui risposta si è persa
+  setSyncMeta({ultimoWid:wid});
+  let testo;
   try{
-    await fetch(url, {
-      method:'POST',
-      mode:'no-cors',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(db)
-    });
-    setSyncStatus(true, 'OK');
-    return true;
+    // text/plain e risposta LEGGIBILE (prima era no-cors e alla cieca): senza leggere
+    // la risposta non si può sapere se il server ha rifiutato il salvataggio.
+    const resp = await fetch(url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(db)});
+    if(!resp.ok) throw new Error('HTTP '+resp.status);
+    testo = await resp.text();
   }catch(e){
     setSyncStatus(false, e.message);
     return false;
   }
+  let r = null; try{ r = JSON.parse(testo); }catch(e){}
+  if(r && r.conflitto){
+    // Il "conflitto" è il nostro stesso invio precedente, arrivato al foglio ma con la
+    // risposta persa per strada: niente di cui avvisare, si riparte dalla versione giusta.
+    if(!giaRiprovato && r.wid && r.wid === widPrecedente){
+      db._rev = r.rev; saveLocal();
+      return pushUnaVolta_(url, true);
+    }
+    gestisciConflitto(r.rev, base);
+    return 'conflitto';
+  }
+  if(r && r.ok === false){
+    setSyncStatus(false, r.errore || 'Salvataggio rifiutato dal foglio');
+    return false;
+  }
+  if(r && Number.isInteger(r.rev)){ db._rev = r.rev; saveLocal(); }
+  // Risposta senza versione = script non ancora aggiornato: il salvataggio è andato,
+  // ma la protezione non è attiva. Si accetta, come prima del 20/12/2026.
+  setSyncStatus(true, 'OK');
+  return true;
 }
 
-async function pullFromSheets(){
+function gestisciConflitto(revFoglio, revQui){
+  // La copia di questo dispositivo non si butta: resta in una chiave a parte,
+  // scaricabile da Impostazioni, finché non la elimini tu.
+  try{ localStorage.setItem(CONFL_KEY, JSON.stringify({quando:new Date().toISOString(), revQui, revFoglio, db})); }catch(e){}
+  conflitto = {revFoglio, revQui};
+  setSyncStatus(false, 'Conflitto');
+  mostraConflitto();
+}
+
+function mostraConflitto(){
+  if(!conflitto) return;
+  const ok = confirm('⚠ Ci sono dati più recenti salvati da un altro dispositivo.\n\n'+
+    'Il foglio è alla versione '+conflitto.revFoglio+', questo dispositivo era fermo alla '+conflitto.revQui+'.\n\n'+
+    'Le ultime modifiche fatte QUI non sono state scritte sul foglio, così non cancellano quelle dell\'altro dispositivo.\n\n'+
+    'OK = scarica i dati aggiornati. La copia di questo dispositivo resta salvata: Impostazioni → Copia di emergenza.\n'+
+    'Annulla = decido dopo (finché non scarichi, da qui non si salva sul foglio).');
+  if(ok) risolviConflitto();
+}
+
+async function risolviConflitto(){
+  conflitto = null;
+  setSyncMeta({sporco:false});
+  const esito = await pullFromSheets(true);
+  if(esito === true) alert('✓ Dati aggiornati scaricati.\n\nSe ti mancano le ultime modifiche fatte su questo dispositivo, rifalle ora: la loro copia è in Impostazioni → Copia di emergenza.');
+}
+
+function scaricaCopiaEmergenza(){
+  const c = localStorage.getItem(CONFL_KEY); if(!c) return;
+  let dati; try{ dati = JSON.parse(c); }catch(e){ return; }
+  const blob = new Blob([JSON.stringify(dati.db,null,2)],{type:'application/json'});
+  const u = URL.createObjectURL(blob); const a = document.createElement('a');
+  a.href = u; a.download = 'patrimonio_copia_emergenza_'+(dati.quando||'').slice(0,10)+'.json';
+  a.click(); URL.revokeObjectURL(u);
+}
+function eliminaCopiaEmergenza(){
+  if(!confirm('Eliminare la copia di emergenza di questo dispositivo?')) return;
+  localStorage.removeItem(CONFL_KEY); updateSettingsStatus();
+}
+
+async function pullFromSheets(silenzioso){
   const url = getScriptUrl();
   if(!url){ return false; }
+  // "⬇ Scarica" sovrascrive i dati locali: se qui c'è qualcosa che il foglio non ha
+  // ancora, chiederlo prima invece di perderlo in silenzio.
+  if(silenzioso !== true && haModificheDaSalvare() && !dbVuoto()){
+    if(!confirm('Su questo dispositivo ci sono modifiche non ancora salvate sul foglio.\n\nScaricando le perdi. Continuo?')) return false;
+  }
   setSyncLoading();
   try{
     const resp = await fetch(url+'?action=get', {method:'GET', mode:'cors'});
@@ -1721,10 +1827,12 @@ async function pullFromSheets(){
       if(!db.snapshots) db.snapshots = [];
       if(!db.scadenze) db.scadenze = [];
       if(!db.documenti) db.documenti = [];
-    if(!db.viaggiStorici) db.viaggiStorici = [];
-    if(!db.entrateStoriche) db.entrateStoriche = [];
+      if(!db.viaggiStorici) db.viaggiStorici = [];
+      if(!db.entrateStoriche) db.entrateStoriche = [];
       applicaMigrazioni();
       saveLocal();
+      conflitto = null;
+      setSyncMeta({sporco:false, ultimoPull:Date.now()});
       renderAll();
       setSyncStatus(true, 'OK');
       return true;
@@ -1732,34 +1840,40 @@ async function pullFromSheets(){
     setSyncStatus(false, 'Dati non validi');
     return false;
   }catch(e){
-    // con no-cors non possiamo leggere la risposta, usiamo solo push
-    setSyncStatus(false, 'Solo push disponibile');
+    setSyncStatus(false, 'Offline');
     return false;
   }
 }
 
 async function syncNow(){
-  // Prima prova a scaricare (pull), se fallisce usa dati locali e fa push
   const url = getScriptUrl();
   if(!url){
     setSyncStatus(false, 'URL non configurato');
     return;
   }
-  // Tenta pull
-  const pulled = await pullFromSheets();
-  if(pulled === true) return;
+  if(conflitto){ mostraConflitto(); return; }
+  // Modifiche fatte qui e non ancora sul foglio (per es. salvate senza rete):
+  // prima si mandano, e la versione decide se si può. Scaricare per primo le cancellerebbe.
+  if(haModificheDaSalvare() && !dbVuoto()){ await pushToSheets(); return; }
+  const pulled = await pullFromSheets(true);
   if(pulled === 'vuoto'){
     // Foglio vuoto ma qui ci sono dati: situazione ambigua, mai decidere da soli.
     setSyncStatus(false, '⚠ Il foglio è vuoto — usa ⬆ Carica per ripristinarlo da qui');
-    return;
   }
-  // Download fallito: il push di ripiego parte solo se c'è davvero qualcosa da salvare
-  if(dbVuoto()){
-    setSyncStatus(false, '⛔ Download fallito e nessun dato locale');
-    return;
-  }
-  await pushToSheets();
+  // ⚠️ Niente più "se il download fallisce, carica i dati locali" (fino al 20/12/2026):
+  // senza modifiche da salvare non c'è niente da caricare, e quel ripiego è la strada
+  // per cui una copia vecchia poteva finire sopra il foglio.
 }
+
+// Tornando all'app (iPhone che riapre la scheda, Mac che torna in primo piano) si
+// riallinea subito, così si lavora quasi sempre sulla versione giusta e il conflitto
+// resta un caso raro. Mai mentre una scheda è aperta: si cambierebbero i dati sotto le dita.
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState !== 'visible' || !getScriptUrl()) return;
+  if(pushCorrente || document.querySelector('.overlay.open')) return;
+  if(Date.now() - (getSyncMeta().ultimoPull||0) < 30000) return;
+  syncNow();
+});
 
 async function testConnesione(){
   const url = document.getElementById('cfg-url').value.trim();
@@ -2129,6 +2243,7 @@ function saveLocal(){ sincronizzaImporti(); localStorage.setItem(DATA_KEY, JSON.
 // Salva localmente E poi manda a Sheets
 async function save(){
   saveLocal();
+  setSyncMeta({sporco:true});   // si spegne solo quando il foglio conferma
   await pushToSheets();
 }
 
@@ -5072,7 +5187,10 @@ function importa(e){
       // chiavi undefined. Le letture sono difensive e non crashavano, ma db.documenti.push()
       // sì — e per giunta DOPO che il file era già stato caricato su Drive, quindi il
       // documento finiva online senza che ne restasse traccia nell'app.
-      db=data;
+      // Un ripristino è una sovrascrittura VOLUTA dello stato attuale: parte dalla
+      // versione corrente del foglio, non da quella (vecchia) scritta nel file.
+      const revAttuale=db._rev;
+      db=data; db._rev=revAttuale;
       if(!db.snapshots) db.snapshots=[];
       if(!db.scadenze) db.scadenze=[];
       if(!db.viaggiStorici) db.viaggiStorici=[];
