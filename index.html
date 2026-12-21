@@ -1742,6 +1742,7 @@ async function pushUnaVolta_(url, giaRiprovato){
     return false;
   }
   let r = null; try{ r = JSON.parse(testo); }catch(e){}
+  if(!r && /^\s*RIFIUTATO/.test(testo)){ setSyncStatus(false, testo.trim()); return false; }   // script vecchio: rifiuto in testo semplice
   if(r && r.conflitto){
     // Il "conflitto" è il nostro stesso invio precedente, arrivato al foglio ma con la
     // risposta persa per strada: niente di cui avvisare, si riparte dalla versione giusta.
