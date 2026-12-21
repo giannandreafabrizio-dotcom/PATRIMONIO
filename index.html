@@ -338,6 +338,10 @@ tbody tr:hover td{background:var(--s2);}
 .arow-main{min-width:0;flex:1;}
 .arow-name{font-size:.85rem;font-weight:500;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .arow-cur{font-size:.7rem;color:#8e8e93;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.arow-vinc{font-size:.7rem;color:#8e8e93;margin-top:2px;line-height:1.35;}
+.arow-vinc b{color:#c7c7cc;font-weight:500;}
+.arow-vinc .btn{margin-top:.35rem;}
+.vinc-hint{font-size:.74rem;color:var(--text3);margin:-.3rem 0 .9rem;line-height:1.4;}
 .arow-val{flex-shrink:0;text-align:right;}
 .arow-eur{font-size:.9rem;font-weight:600;color:#fff;}
 .arow-pct{font-size:.68rem;color:#8e8e93;}
@@ -1284,6 +1288,18 @@ tbody tr:hover td{background:var(--s2);}
       <div class="fg"><label>Controvalore EUR</label><input type="number" id="a-eur" placeholder="0.00" step="0.01"></div>
     </div>
     <div class="fg"><label>Ticker / ISIN (opzionale)</label><input id="a-ticker" placeholder="es. SWDA, IE00B4L5Y983…"></div>
+    <div class="fg"><label>Disponibilità</label>
+      <div class="mv-seg" id="a-disp-seg" style="grid-template-columns:repeat(3,1fr);margin-bottom:0"></div>
+    </div>
+    <div id="a-vinc-box" style="display:none">
+      <div class="fr">
+        <div class="fg"><label>Tasso annuo %</label><input type="number" id="a-tasso" placeholder="es. 4" step="0.01" min="0" inputmode="decimal" oninput="aggiornaHintVinc()"></div>
+        <div class="fg"><label>Inizio</label><input type="date" id="a-inizio" oninput="aggiornaHintVinc()"></div>
+      </div>
+      <div class="fg"><label>Scadenza</label><input type="date" id="a-scadenza" oninput="aggiornaHintVinc()"></div>
+      <div class="vinc-hint" id="a-vinc-hint"></div>
+    </div>
+    <div class="fg"><label>Condizioni (opzionale)</label><textarea id="a-cond" placeholder="es. per la promozione devo far transitare 1.000 € al mese sul conto"></textarea></div>
     <div class="fg"><label>Note (opzionale)</label><textarea id="a-note" placeholder="Conto corrente principale, portafoglio ETF…"></textarea></div>
     <div class="fg"><label>Documenti</label><div class="att-box" id="a-att"></div></div>
     <div class="mf">
@@ -1558,6 +1574,20 @@ tbody tr:hover td{background:var(--s2);}
     <div class="mf">
       <button class="btn btn-g" onclick="closeM('mo-pay')">Annulla</button>
       <button class="btn btn-p" onclick="confermaPagamento()">✓ Conferma e registra spesa</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL ACCREDITA INTERESSI -->
+<div class="overlay" id="mo-int">
+  <div class="modal">
+    <h3 id="mi-title">Accredita interessi</h3>
+    <p style="font-size:.77rem;color:var(--text3);margin-bottom:1rem" id="mi-sub"></p>
+    <div class="fg"><label>Interessi realmente accreditati (€)</label><input type="number" id="i-imp" step="0.01" min="0" inputmode="decimal"></div>
+    <div class="fg"><label>Data accredito</label><input type="date" id="i-data"></div>
+    <div class="mf">
+      <button class="btn btn-g" onclick="closeM('mo-int')">Annulla</button>
+      <button class="btn btn-p" onclick="confermaAccredita()">✓ Registra interessi</button>
     </div>
   </div>
 </div>
@@ -1945,6 +1975,7 @@ const ACOLORS = ['#60a5fa','#4ade80','#fb923c','#c084fc','#facc15','#f87171','#3
 // ── STATE ──
 let db = {assets:[],movimenti:[],snapshots:[],scadenze:[]};
 let eAsset=null, eMov=null;
+let aDisp='libero', intAssetId=null;
 let period=3;
 let toggles={};
 let charts={};
@@ -2225,7 +2256,22 @@ function initSwipers(){
 // Risultato: tutti e 16 gli asset in euro avevano un `importo` congelato a mesi fa.
 const MIGRAZIONI={
   // Una tantum: porta ogni asset a EUR e riallinea l'importo al controvalore.
-  'eur-valuta-unica':function(){ db.assets.forEach(a=>{ a.valuta='EUR'; a.importo=a.eur; }); }
+  'eur-valuta-unica':function(){ db.assets.forEach(a=>{ a.valuta='EUR'; a.importo=a.eur; }); },
+  // 21/12/2026 — deposito ING. Condizioni dichiarate dall'utente: deposito di 12 mesi al 4%
+  // partito a giugno 2026; per la promozione devono transitare 1.000 € al mese sul conto.
+  // La data esatta di inizio non è nota: 12/06/2026 (arrivo dell'ultimo versamento) è un
+  // valore di partenza, modificabile dalla scheda dell'asset.
+  // Correzione del capitale: nei movimenti risultano versati 51.100 € sull'ING, ma nel
+  // deposito ce ne sono 50.000. I 1.100 di scarto (1.000 del giroconto del 19/08 e 100 di
+  // giugno) erano soldi sul conto, poi riportati su Intesa senza registrarlo: il valore era
+  // stato abbassato a mano, quindi la plusvalenza risultava −1.100. Si rettifica il capitale
+  // (rettCap, da rettData in poi) senza toccare movimenti né snapshot.
+  'ing-deposito-2026-12':function(){
+    const a=db.assets.find(x=>x.nome==='ING'&&x.tipo==='investimenti'); if(!a) return;
+    a.disp='vincolato'; a.tasso=4; a.inizio='2026-06-12'; a.scadenza='2027-06-12';
+    a.condizioni='Deposito vincolato di 12 mesi al 4% annuo. Per la promozione devono transitare 1.000 € al mese sul conto.';
+    a.rettCap=-1100; a.rettData='2026-08-19';
+  }
 };
 function applicaMigrazioni(){
   if(!Array.isArray(db.migrazioni)) db.migrazioni=[];
@@ -2325,6 +2371,12 @@ function openAsset(id){
   document.getElementById('a-eur').value=a?.eur||'';
   document.getElementById('a-ticker').value=a?.ticker||'';
   document.getElementById('a-note').value=a?.note||'';
+  aDisp=a?.disp||'libero';
+  document.getElementById('a-tasso').value=a?.tasso||'';
+  document.getElementById('a-inizio').value=a?.inizio||'';
+  document.getElementById('a-scadenza').value=a?.scadenza||'';
+  document.getElementById('a-cond').value=a?.condizioni||'';
+  renderDispSeg();
   renderAtt('a-att','asset',assetDocId);
   document.getElementById('mo-asset').classList.add('open');
 }
@@ -2338,19 +2390,94 @@ function saveAsset(){
   // Campo assente sugli asset vecchi → falsy → nessuna migrazione necessaria.
   const ticker=document.getElementById('a-ticker').value.trim();
   const t=today();
+  if(aDisp==='vincolato'){
+    const ini=document.getElementById('a-inizio').value, sca=document.getElementById('a-scadenza').value;
+    if(ini&&sca&&sca<ini) return alert('La scadenza non può essere prima dell’inizio.');
+  }
   if(eAsset){
     const a=db.assets.find(x=>x.id===eAsset);
     const prev=a.eur; a.nome=nome; a.tipo=document.getElementById('a-tipo').value;
     a.valuta=document.getElementById('a-val').value; a.importo=importo; a.eur=eur;
     a.ticker=ticker; a.note=document.getElementById('a-note').value.trim(); a.aggiornato=t;
+    applicaDispAsset(a);
     if(prev!==eur) snap(a.id,t,eur);
   }else{
     const a={id:assetDocId||uid(),nome,tipo:document.getElementById('a-tipo').value,
       valuta:document.getElementById('a-val').value,importo,eur,ticker,
       note:document.getElementById('a-note').value.trim(),creato:t,aggiornato:t};
+    applicaDispAsset(a);
     db.assets.push(a); snap(a.id,t,eur);
   }
   save(); closeM('mo-asset'); renderAsset(); renderDash();
+}
+// ── DISPONIBILITÀ, TASSO E INTERESSI (21/12/2026) ──
+// Ogni asset può dire quanto è disponibile: libero (default, campo assente sugli asset
+// vecchi → nessuna migrazione), vincolato (deposito con tasso e scadenza) o previdenza
+// (fondo pensione). Serve a due cose: sapere cosa è davvero spendibile e darlo
+// all'assistente AI, che altrimenti tratterebbe un deposito vincolato come liquidità.
+// Gli interessi di un deposito si stimano ma NON entrano nei totali: sono soldi
+// maturati e non ancora accreditati (§4: mai come movimento finché non arrivano davvero).
+const DISP_LABEL={libero:'Libero',vincolato:'🔒 Vincolato',previdenza:'🏦 Previdenza'};
+function dispAsset(a){ return a.disp||'libero'; }
+function giorniISO(da,a){ return Math.round((new Date(a+'T00:00:00')-new Date(da+'T00:00:00'))/86400000); }
+// Interesse semplice, lordo: capitale × tasso × giorni/365. Il capitale è il valore
+// dell'asset (gli interessi non sono nel valore finché non vengono accreditati).
+function interessiDeposito(a,aData){
+  if(dispAsset(a)!=='vincolato'||!(a.tasso>0)||!a.inizio||a.intAccr) return null;
+  const fine=(a.scadenza&&a.scadenza<aData)?a.scadenza:aData;
+  const g=Math.max(0,giorniISO(a.inizio,fine));
+  const maturati=a.eur*a.tasso/100*g/365;
+  const gTot=a.scadenza?Math.max(0,giorniISO(a.inizio,a.scadenza)):null;
+  const totali=gTot!==null?a.eur*a.tasso/100*gTot/365:null;
+  return{maturati,totali,giorni:g,scaduto:!!a.scadenza&&a.scadenza<=aData};
+}
+function renderDispSeg(){
+  const box=document.getElementById('a-disp-seg');
+  box.innerHTML=['libero','vincolato','previdenza'].map(k=>
+    `<button type="button" class="mv-seg-btn${aDisp===k?' sel att':''}" style="padding:.6rem .3rem;font-size:.78rem" onclick="setDisp('${k}')">${DISP_LABEL[k]}</button>`).join('');
+  document.getElementById('a-vinc-box').style.display=aDisp==='vincolato'?'block':'none';
+  aggiornaHintVinc();
+}
+function setDisp(k){ aDisp=k; renderDispSeg(); }
+function aggiornaHintVinc(){
+  const el=document.getElementById('a-vinc-hint'); if(!el) return;
+  if(aDisp!=='vincolato'){ el.textContent=''; return; }
+  const tmp={disp:'vincolato',eur:parseFloat(document.getElementById('a-eur').value)||0,
+    tasso:parseFloat(document.getElementById('a-tasso').value)||0,
+    inizio:document.getElementById('a-inizio').value,scadenza:document.getElementById('a-scadenza').value};
+  const r=interessiDeposito(tmp,today());
+  if(!r){ el.textContent='Con tasso e data di inizio vedrai gli interessi stimati: fuori dai totali, finché non vengono accreditati.'; return; }
+  el.textContent='Interessi maturati finora ≈ '+fEUR(r.maturati)+(r.totali!==null?' · a scadenza ≈ '+fEUR(r.totali):'')+' (stima lorda, interesse semplice).';
+}
+function applicaDispAsset(a){
+  a.disp=aDisp;
+  a.condizioni=document.getElementById('a-cond').value.trim();
+  if(aDisp==='vincolato'){
+    a.tasso=parseFloat(document.getElementById('a-tasso').value)||0;
+    a.inizio=document.getElementById('a-inizio').value||'';
+    a.scadenza=document.getElementById('a-scadenza').value||'';
+  }else{ delete a.tasso; delete a.inizio; delete a.scadenza; delete a.intAccr; }
+}
+function openAccredita(id){
+  const a=db.assets.find(x=>x.id===id); if(!a) return;
+  intAssetId=id;
+  const r=interessiDeposito(a,today());
+  document.getElementById('mi-title').textContent='Accredita interessi — '+a.nome;
+  document.getElementById('mi-sub').textContent='Inserisci l’importo che la banca ti ha davvero accreditato, al netto delle tasse: la stima lorda è ≈ '+fEUR(r?(r.totali!==null?r.totali:r.maturati):0)+'. Verrà registrata un’entrata in “Dividendi / Cedole” su questo asset.';
+  document.getElementById('i-imp').value=r?(Math.round((r.totali!==null?r.totali:r.maturati)*100)/100):'';
+  document.getElementById('i-data').value=today();
+  document.getElementById('mo-int').classList.add('open');
+}
+function confermaAccredita(){
+  const a=db.assets.find(x=>x.id===intAssetId); if(!a) return;
+  const imp=parseFloat(document.getElementById('i-imp').value)||0;
+  if(!imp) return alert('Inserisci l’importo accreditato.');
+  const data=document.getElementById('i-data').value||today();
+  db.movimenti.push({id:uid(),data,tipo:'entrata',desc:'Interessi '+a.nome,cat:'Dividendi / Cedole',assetId:a.id,importo:imp,note:'',viaggio:'',cliente:''});
+  applyDelta(a.id,data,imp);
+  a.intAccr=data;
+  save(); closeM('mo-int'); intAssetId=null; renderAsset(); renderDash();
+  toast('✓ Interessi registrati: '+fEUR(imp));
 }
 function delAsset(id){
   if(!confirm('Eliminare questo asset?'))return;
@@ -3082,7 +3209,24 @@ function renderAsset(){
         const ud=ultimoSnapshotAsset(a.id);
         if(ud) pezzi.push(`agg. ${fmtDataBreve(ud)}`);
       }
-      const subHtml=pezzi.length?`<div class="arow-cur">${pezzi.join(' · ')}</div>`:'';
+      let subHtml=pezzi.length?`<div class="arow-cur">${pezzi.join(' · ')}</div>`:'';
+      // Disponibilità (21/12/2026): sotto il nome, su più righe se serve.
+      const dsp=dispAsset(a);
+      if(dsp==='vincolato'||dsp==='previdenza'){
+        const v=[];
+        if(dsp==='previdenza') v.push('🏦 <b>Previdenza</b> · non disponibile');
+        else{
+          v.push('🔒 <b>Vincolato</b>'+(a.tasso?' · '+fNum(a.tasso)+'%':'')+(a.scadenza?' fino al '+fScadDate(a.scadenza):''));
+          const ri=interessiDeposito(a,today());
+          if(ri) v.push(ri.scaduto?'Interessi stimati ≈ <b>'+fEUR(ri.totali!==null?ri.totali:ri.maturati)+'</b> (lordi, non nei totali)'
+                                 :'Interessi maturati ≈ <b>'+fEUR(ri.maturati)+'</b>'+(ri.totali!==null?' su '+fEUR(ri.totali)+' a scadenza':'')+' (lordi, non nei totali)');
+          if(a.intAccr) v.push('Interessi accreditati il '+fScadDate(a.intAccr));
+        }
+        let btn='';
+        if(dsp==='vincolato'&&a.tasso>0&&a.scadenza&&a.scadenza<=today()&&!a.intAccr)
+          btn=`<div><button type="button" class="btn btn-teal btn-sm" onclick="event.stopPropagation();openAccredita('${a.id}')">💰 Accredita interessi</button></div>`;
+        subHtml+=`<div class="arow-vinc">${v.join('<br>')}${btn}</div>`;
+      }
       return`<div class="arow-wrap">
         <div class="arow-actions">
           <button type="button" class="arow-act arow-act-ai" onclick="analizzaAssetAI('${a.id}')" aria-label="Analizza con l'AI">🔍</button>
@@ -4730,7 +4874,9 @@ function rendFlows(assetId,from,to){
 function rendAsset(a,from,to){
   const v0r=valAt(a.id,from); const v0=v0r!==null?v0r:0;
   const v1r=valAt(a.id,to);   const v1=v1r!==null?v1r:0;
-  const cap=rendFlows(a.id,from,to);
+  let cap=rendFlows(a.id,from,to);
+  // Rettifica del capitale (migrazione ING): vale solo nell'intervallo che comprende la data.
+  if(a.rettCap&&a.rettData&&from<a.rettData&&to>=a.rettData) cap+=a.rettCap;
   const plus=v1-v0-cap;
   const base=v0+Math.max(cap,0);   // capitale di riferimento per la %
   return{plus,base,v0,v1,cap,pct:base>0?plus/base*100:null};
@@ -4830,6 +4976,7 @@ LIMITI NOTI DEI DATI — leggili prima di trarre conclusioni
 - I nomi dei clienti non ti arrivano mai, per privacy: vedi etichette "Cliente 1, 2, 3". Ragiona su concentrazione, ricorrenza e continuità degli incassi, mai su identità.
 - Il tag dei viaggi è facoltativo e può essere stato dimenticato: il totale di un viaggio è un minimo, non un dato certo.
 - Dei documenti ricevi solo conteggi (quanti in tutto, per tipo, quanti detraibili nell'anno, quanti in scadenza, quanti oltre il periodo di conservazione), mai i nomi: un nome di documento rivela indirizzi, fornitori e vicende personali che non ti servono. Rispondi quindi su quantità e scadenze, e per il resto rimanda alla sezione Documenti dell'app.
+- Alcuni asset dichiarano una disponibilità: «vincolato» (deposito con tasso e scadenza) o «previdenza» (fondo pensione). Non sono liquidità spendibile: non proporli come fonte per emergenze o per altri investimenti prima della scadenza, e il vincolo pesa nel valutarli. Per i depositi gli interessi sono una stima lorda a interesse semplice (tasso × giorni/365): non sono nei totali e non sono ancora accreditati finché il campo degli interessi accreditati non c'è. Il testo «condizioni» lo scrive l'utente (per esempio obblighi di una promozione): tienine conto senza metterlo in dubbio.
 
 REGOLE VINCOLANTI
 
@@ -4911,6 +5058,23 @@ function aiBuildContext(){
   const assetDett=db.assets.map(a=>{
     const base={nome:a.nome,tipo:a.tipo,valuta:a.valuta,eur:Math.round(a.eur),pct:tot?+(a.eur/tot*100).toFixed(1):0};
     if(a.ticker) base.ticker=a.ticker;
+    // Disponibilità (21/12/2026): libero se assente. Vincolato e previdenza non sono
+    // liquidità spendibile. Gli interessi del deposito sono stima lorda, non nei totali.
+    const dsp=dispAsset(a);
+    if(dsp==='vincolato') base.disponibilita='vincolato';
+    else if(dsp==='previdenza') base.disponibilita='previdenza (fondo pensione)';
+    if(a.condizioni) base.condizioni=a.condizioni;
+    if(dsp==='vincolato'){
+      if(a.tasso) base.tasso_annuo_pct=a.tasso;
+      if(a.inizio) base.inizio=a.inizio;
+      if(a.scadenza){ base.scadenza=a.scadenza; base.giorni_a_scadenza=giorniISO(oggiStr,a.scadenza); }
+      const di=interessiDeposito(a,oggiStr);
+      if(di){
+        base.interessi_maturati_stimati_lordi_eur=Math.round(di.maturati);
+        if(di.totali!==null) base.interessi_totali_stimati_a_scadenza_lordi_eur=Math.round(di.totali);
+      }
+      if(a.intAccr) base.interessi_accreditati_il=a.intAccr;
+    }
     if(a.tipo==='investimenti'||a.tipo==='crypto'){
       const r=rendAsset(a,REND_START,oggiStr);
       base.capitale_versato_eur=Math.round(r.base);
@@ -4929,7 +5093,7 @@ function aiBuildContext(){
   // "Disponibile per pagare" = gli stessi asset che la modale movimento propone di default
   // (TIPI_PAGAMENTO): wallet, liquidità, altro. Investimenti e crypto restano fuori perché
   // liquidarli ha un costo (vedi regola 3 del prompt).
-  const liquiditaDisp=assetPagamento().reduce((s,a)=>s+a.eur,0);
+  const liquiditaDisp=assetPagamento().filter(a=>dispAsset(a)==='libero').reduce((s,a)=>s+a.eur,0);
   const usc3m=mesi.slice(-3).map(m=>m.uscite);
   const usciteMedie3m=usc3m.length?usc3m.reduce((s,v)=>s+v,0)/usc3m.length:0;
   const scadImminenti=(db.scadenze||[]).map(s=>({s,st:statoScad(s)}))
