@@ -1069,10 +1069,10 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
       </div>
     </div>
     <div class="card">
-      <div class="card-hd"><h3>Cumulato dall'inizio dell'anno</h3></div>
+      <div class="card-hd"><h3>A che punto sei rispetto agli altri anni</h3></div>
       <div class="card-bd">
         <p style="font-size:.72rem;color:var(--text3);margin:0 0 .7rem;line-height:1.5" id="ent-cum-hint"></p>
-        <div class="hscroll" id="wrapEntCum" style="height:212px"><div class="hscroll-in"><canvas id="cEntCum"></canvas></div></div>
+        <div id="ent-cum"></div>
       </div>
     </div>
   </div>
@@ -3794,6 +3794,14 @@ function entStoricoDi(cat,anno){ return (db.entrateStoriche||[]).find(x=>x.cat==
 function totMesi(m){ return (m||[]).reduce((s,x)=>s+(+x||0),0); }
 // Serie mensile "reale": il quaderno vince dove c'è, i movimenti coprono il resto.
 function serieMensile(cat,anno,fonte){
+  // Tutte le entrate = somma delle categorie, così anche il quaderno di ciascuna viene contato
+  if(!cat){
+    const tutte=[...new Set([...entrateCategorie(),...entStoriche('').map(x=>x.cat)])];
+    const v=new Array(12).fill(0), da=new Array(12).fill('app');
+    tutte.filter(Boolean).forEach(c=>{ const s=serieMensile(c,anno,fonte);
+      s.v.forEach((x,i)=>{ v[i]+=x; if(s.da[i]==='quaderno') da[i]='quaderno'; }); });
+    return {v,da};
+  }
   const mov=new Array(12).fill(0);
   entrateTutte().filter(m=>(!cat||(m.cat||'—')===cat)&&m.data.startsWith(String(anno)))
     .forEach(m=>{ mov[+m.data.slice(5,7)-1]+=m.importo; });
@@ -4089,26 +4097,47 @@ function renderEntMese(perAnno,anniMostrati){
         y:{beginAtZero:true,display:false}}}});
 }
 // A3 — cumulato, una linea per anno: a parità di mese la più alta è l'anno migliore.
+// Quest'anno contro gli altri, sempre sugli stessi mesi (da gennaio al mese in corso).
 function renderEntCum(perAnno,anni){
-  const oggi=today(), annoCorr=oggi.slice(0,4), meseCorr=+oggi.slice(5,7)-1;
-  const ord=[...anni].sort();
-  destroyC('cEntCum');
-  sizeScroll('wrapEntCum',12,0);
-  const ds=ord.map((y,i)=>{
-    let run=0;
-    // Nei mesi futuri null, non l'ultimo valore ripetuto: una linea piatta fino a
-    // dicembre suggerirebbe "da qui in poi non incasso più".
-    const fine=(y===annoCorr)?meseCorr:11;
-    const data=perAnno[y].v.map((v,m)=>{ run+=v; return m<=fine?run:null; });
-    const col=ACOLORS[i%ACOLORS.length];
-    return Object.assign({label:y,data,borderColor:col,backgroundColor:gradFill(col,'33'),
-      pointHoverBackgroundColor:col,fill:ord.length===1},LINE_STYLE);
-  });
-  charts['cEntCum']=new Chart(document.getElementById('cEntCum'),{
-    type:'line',data:{labels:MESI_IT,datasets:ds},options:lineOpts(ord.length>1)});
-  document.getElementById('ent-cum-hint').textContent=ord.length>1
-    ? 'Una linea per anno: alla stessa altezza di mese, la più alta è l\'anno migliore.'
-    : 'Con un solo anno di dati c\'è una linea sola. Aggiungi un anno storico per avere il confronto.';
+  const box=document.getElementById('ent-cum'), hint=document.getElementById('ent-cum-hint');
+  const oggi=today(), annoCorr=oggi.slice(0,4);
+  const rif=entAnno||(anni.includes(annoCorr)?annoCorr:anni[0]);
+  if(!rif){ box.innerHTML=''; hint.textContent='Ancora nessun incasso da confrontare.'; return; }
+  const fino=rif===annoCorr?+oggi.slice(5,7):12;            // quanti mesi si confrontano
+  const somma=v=>totMesi(v.slice(0,fino));
+  // Primo mese registrato di ogni categoria: serve a non paragonare un anno intero a uno a metà
+  const fonte=entFonte, crono=[...anni].sort();
+  const cats=entCat?[entCat]:entrateCategorie();
+  const inizio={};
+  cats.forEach(c=>{ for(const y of crono){ const i=serieMensile(c,y,fonte).v.findIndex(v=>v>0);
+    if(i>=0){ inizio[c]=y+'-'+String(i+1).padStart(2,'0'); break; } } });
+  const totRif=somma(perAnno[rif].v);
+  const parziale=y=>{ if(y>=rif||!totRif) return false;
+    const manca=cats.filter(c=>inizio[c]>y+'-01').reduce((t,c)=>t+somma(serieMensile(c,rif,fonte).v),0);
+    return manca/totRif>.2; };
+  const righe=[...anni].sort().reverse().map(y=>({y,tot:somma(perAnno[y].v),parz:parziale(y)}))
+    .filter(x=>x.tot>0||x.y===rif);
+  const max=Math.max(1,...righe.map(x=>x.tot));
+  const prima=String(+rif-1), p=righe.find(x=>x.y===prima);
+  let conf='';
+  if(p&&p.tot>0&&!p.parz){
+    const d=totRif-p.tot, pc=Math.round(d/p.tot*100);
+    conf=`<div style="font-size:.82rem;color:${d>=0?'#30d158':'#ff453a'}">${d>=0?'+':'−'}${fEUR(Math.abs(d))} rispetto al ${prima} (${d>=0?'+':'−'}${Math.abs(pc)}%)</div>`;
+  } else if(p&&p.parz){
+    conf=`<div style="font-size:.78rem;color:var(--text3)">Niente percentuale: il ${prima} è registrato solo in parte.</div>`;
+  } else {
+    conf=`<div style="font-size:.78rem;color:var(--text3)">Per il ${prima} non ci sono incassi da confrontare.</div>`;
+  }
+  box.innerHTML=`<div style="font-family:'Space Grotesk',sans-serif;font-size:1.6rem;font-weight:600">${fEUR(totRif)}</div>${conf}
+    <div style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 10px;align-items:center;margin-top:1rem;font-size:.76rem">`+
+    righe.map(x=>{ const b=x.y===rif?'font-weight:600':'color:var(--text2)';
+      return `<span style="${b}">${x.y}${x.parz?' *':''}</span>
+        <div style="height:18px"><div style="height:18px;border-radius:4px;width:${x.tot/max*100}%;background:${x.y===rif?'#3987e5':'#636366'}"></div></div>
+        <span style="${b};text-align:right">${fEUR(x.tot)}</span>`; }).join('')+
+    `</div>`+(righe.some(x=>x.parz)?'<div style="font-size:.68rem;color:var(--text3);margin-top:.6rem">* anno registrato solo in parte</div>':'');
+  const mese=MESI_IT[fino-1];
+  hint.textContent=(entCat||'Tutte le entrate')+' · '+(fino===1?'solo '+mese:MESI_IT[0]+'–'+mese)+' di ogni anno'
+    +(rif===annoCorr?' (il mese in corso non è ancora finito)':'');
 }
 
 // A2 — calendario: una cella per giorno, scala sequenziale a un hue (più chiaro =
