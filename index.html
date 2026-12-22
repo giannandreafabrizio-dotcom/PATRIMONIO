@@ -1099,9 +1099,7 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
   <div class="card">
     <div class="card-hd"><h3>Calendario degli incassi</h3></div>
     <div class="card-bd">
-      <div class="hscroll cal-wrap" id="wrapEntCal" style="height:132px"><div class="hscroll-in cal" id="ent-cal"></div></div>
-      <div class="hscroll-hint">scorri per vedere tutto l'anno</div>
-      <div class="cal-lg" id="ent-cal-lg"></div>
+      <div id="ent-cal"></div>
     </div>
   </div>
 </div>
@@ -4144,6 +4142,13 @@ function renderEntCum(perAnno,anni){
 // più incassato sul fondo scuro). Il colore da solo non basta: ogni cella ha il
 // tooltip con la data e l'importo. Nasce dai movimenti, quindi gli anni d'archivio
 // — che hanno solo i totali mensili — qui non compaiono, e lo dice.
+// Un mese alla volta, con la cifra scritta nel giorno.
+let entCalMese=null, entCalAnno=null;   // mese mostrato ('AAAA-MM') e filtro anno con cui è stato scelto
+function setEntCalMese(m){ entCalMese=m; renderEntCal(entrateFiltrate()); }
+function meseVicino(m,passo){
+  const d=new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7)-1+passo,1));
+  return d.toISOString().slice(0,7);
+}
 function renderEntCal(mv){
   const el=document.getElementById('ent-cal');
   if(!el) return;
@@ -4151,42 +4156,38 @@ function renderEntCal(mv){
   mv.forEach(m=>{ byday[m.data]=(byday[m.data]||0)+m.importo; });
   const date=Object.keys(byday).sort();
   if(!date.length){
-    el.style.width='';
     el.innerHTML='<div class="ent-empty">Nessun incasso <b>registrato giorno per giorno</b> per questa selezione.'
       +(entStoriche(entCat).length?'<br>Gli anni d\'archivio hanno solo i totali mensili, quindi qui non compaiono.':'')+'</div>';
-    document.getElementById('ent-cal-lg').innerHTML='';
     return;
   }
-  const anno=entAnno||date[date.length-1].slice(0,4);
-  const d0=new Date(anno+'-01-01T00:00:00'), d1=new Date(anno+'-12-31T00:00:00');
-  const mx=Math.max(...Object.values(byday));
-  const CW=13, off=(d0.getDay()+6)%7;   // lunedì = riga 0
-  const giorni=Math.round((d1-d0)/86400000)+1;
-  let cells='',mlab='';
-  for(let i=0;i<giorni;i++){
-    const d=new Date(d0.getTime()+i*86400000);
-    const iso=d.toISOString().slice(0,10);
-    const wk=Math.floor((i+off)/7), dow=(d.getDay()+6)%7;
-    const v=byday[iso]||0;
-    const col=v?CAL_RAMP[Math.min(CAL_RAMP.length-1,Math.floor(v/mx*(CAL_RAMP.length-0.01)))]:CAL_VUOTO;
-    cells+=`<rect x="${wk*CW+26}" y="${dow*CW+16}" width="${CW-2.5}" height="${CW-2.5}" rx="2.5" fill="${col}">`
-         +`<title>${fmtDataBreve(iso)} — ${v?fEUR(v):'nessun incasso'}</title></rect>`;
-    if(d.getDate()===1) mlab+=`<text x="${wk*CW+26}" y="10" fill="#555" font-size="10">${MESI_IT[d.getMonth()]}</text>`;
+  const adesso=today().slice(0,7);
+  const primo=date[0].slice(0,7);
+  let ultimo=date[date.length-1].slice(0,7);
+  if((!entAnno||entAnno===adesso.slice(0,4)) && adesso>ultimo) ultimo=adesso;
+  if(entCalAnno!==entAnno){ entCalAnno=entAnno; entCalMese=null; }
+  let mese=entCalMese || (adesso>=primo&&adesso<=ultimo?adesso:ultimo);
+  if(mese<primo) mese=primo;
+  if(mese>ultimo) mese=ultimo;
+  const anno=+mese.slice(0,4), mm=+mese.slice(5,7);
+  const vuote=(new Date(Date.UTC(anno,mm-1,1)).getUTCDay()+6)%7;   // lunedì = prima colonna
+  const giorni=new Date(Date.UTC(anno,mm,0)).getUTCDate();
+  const breve=v=>v>=10000?Math.round(v/1000)+'k':Math.round(v).toLocaleString('it-IT',{useGrouping:'always'});
+  let celle=['L','M','M','G','V','S','D'].map(n=>`<div style="font-size:.68rem;color:var(--text3)">${n}</div>`).join('')
+    +'<div></div>'.repeat(vuote);
+  let tot=0, nGiorni=0;
+  for(let g=1;g<=giorni;g++){
+    const iso=mese+'-'+String(g).padStart(2,'0'), v=byday[iso]||0;
+    if(v){ tot+=v; nGiorni++; }
+    celle+=`<div data-g="${iso}" style="height:44px;border-radius:7px;padding-top:5px;overflow:hidden;background:${v?'#2a6fc4':'var(--s2)'};color:${v?'#fff':'var(--text3)'}${iso===today()?';box-shadow:inset 0 0 0 1px #8e8e93':''}">
+      <div style="font-size:.66rem">${g}</div><div style="font-size:.7rem;font-weight:600;white-space:nowrap">${v?breve(v):''}</div></div>`;
   }
-  const dow=['L','','M','','V','','D'].map((n,i)=>n?`<text x="20" y="${i*CW+26}" text-anchor="end" fill="#555" font-size="9">${n}</text>`:'').join('');
-  const W=Math.ceil((giorni+off)/7)*CW+34;
-  el.style.width=W+'px';
-  el.innerHTML=`<svg width="${W}" height="120" viewBox="0 0 ${W} 120">${mlab}${dow}${cells}</svg>`;
-  document.getElementById('ent-cal-lg').innerHTML='<span>meno</span>'+
-    [CAL_VUOTO,...CAL_RAMP].map(c=>`<i style="background:${c}"></i>`).join('')+'<span>più</span>';
-  // Su schermo stretto l'anno non ci sta: porto la vista sul mese corrente invece
-  // che su gennaio, altrimenti il primo colpo d'occhio è su celle vuote.
-  const wrap=document.getElementById('wrapEntCal');
-  if(wrap){
-    const oggi=new Date(); const rif=(oggi.getFullYear()===+anno)?oggi:d1;
-    const wkOggi=Math.floor((Math.round((rif-d0)/86400000)+off)/7);
-    requestAnimationFrame(()=>{ wrap.scrollLeft=Math.max(0,wkOggi*CW+26-wrap.clientWidth/2); });
-  }
+  const freccia=(passo,segno,nome)=>{ const m=meseVicino(mese,passo), ok=m>=primo&&m<=ultimo;
+    return `<button type="button" aria-label="${nome}" ${ok?`onclick="setEntCalMese('${m}')"`:'disabled'} style="width:40px;height:36px;border:none;background:none;color:var(--text2);font-size:1.4rem;cursor:pointer;opacity:${ok?1:.25}">${segno}</button>`; };
+  el.innerHTML=`<div style="max-width:420px;margin:0 auto">
+    <div style="display:flex;align-items:center;justify-content:space-between">${freccia(-1,'‹','Mese precedente')}
+      <b style="font-size:.95rem">${MESI_IT[mm-1]} ${anno}</b>${freccia(1,'›','Mese successivo')}</div>
+    <div style="text-align:center;font-size:.76rem;color:var(--text2);margin:0 0 .8rem">${nGiorni?fEUR(tot)+' in '+nGiorni+(nGiorni===1?' giorno':' giorni'):'nessun incasso'}</div>
+    <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center">${celle}</div></div>`;
 }
 
 // ══ VIAGGI ══
