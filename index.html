@@ -1056,21 +1056,16 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
     <button class="btn btn-g" onclick="openEntStorico()">+ Anno storico</button>
   </div>
   <div class="filters">
-    <select id="ent-anno" onchange="renderEntrate()"></select>
+    <select id="ent-anno" onchange="entAnnoSel=this.value;renderEntrate()"></select>
   </div>
   <div class="ent-chips" id="ent-chips"></div>
-  <div class="es-anni" id="ent-archivio"></div>
-  <div class="es-seg" id="ent-fonte" style="display:none">
-    <button type="button" onclick="setEntFonte('full',this)">Storico completo</button>
-    <button type="button" onclick="setEntFonte('mov',this)">Solo registrato nell'app</button>
-  </div>
-  <div class="es-nota" id="ent-nota"></div>
   <div class="ent-hero"><span class="ent-hero-v" id="ent-tot">—</span><span class="ent-hero-s" id="ent-sub"></span></div>
   <div class="and-charts-row">
     <div class="card">
-      <div class="card-hd"><h3>Incassi per mese</h3></div>
+      <div class="card-hd"><h3 id="ent-mese-t">Incassi per mese</h3></div>
       <div class="card-bd">
         <div class="hscroll" id="wrapEntMese" style="height:240px"><div class="hscroll-in"><canvas id="cEntMese"></canvas></div></div>
+        <div id="ent-media" style="font-size:.7rem;color:var(--text3);margin-top:.5rem"></div>
       </div>
     </div>
     <div class="card">
@@ -1081,6 +1076,12 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
       </div>
     </div>
   </div>
+  <div class="es-anni" id="ent-archivio"></div>
+  <div class="es-seg" id="ent-fonte" style="display:none">
+    <button type="button" onclick="setEntFonte('full',this)">Storico completo</button>
+    <button type="button" onclick="setEntFonte('mov',this)">Solo registrato nell'app</button>
+  </div>
+  <div class="es-nota" id="ent-nota"></div>
   <div class="card" id="ent-clienti-card" style="display:none">
     <div class="card-hd">
       <h3>Chi paga</h3>
@@ -2173,7 +2174,8 @@ let movCliAll=false;      // true = mostra tutti i clienti, non solo i recenti
 let movCliQ='';           // testo di ricerca nel campo cliente
 let cliOrd='tot';         // ordinamento del blocco "Chi paga": 'tot' | 'recency'
 let clRepNomi=[];         // nomi dei clienti mostrati nel report, indicizzati per l'onclick
-let entCat='', entAnno='', entCatOpts=[];   // filtri della pagina Entrate
+let entCat='', entAnno='', entCatOpts=[];
+let entAnnoSel=null;   // null = non ancora scelto a mano: si apre sull'anno in corso   // filtri della pagina Entrate
 let andGridAll=false;     // true = griglia asset estesa a tutti
 let eViagSt=null, vsVoci=[], vgStIds=[];   // modale viaggio storico
 let eEntSt=null, esMesi=[], entFonte='full';   // archivio entrate: 'full' = quaderno + app
@@ -4003,9 +4005,10 @@ function renderEntrate(){
     `<button type="button" class="mv-chip${c===entCat?' sel':''}" onclick="setEntCat(${i})">${c?esc(c):'Tutte le entrate'}</button>`).join('');
 
   const anni=anniEntrate(entCat);
-  const sel=document.getElementById('ent-anno'); const pv=sel.value;
+  const sel=document.getElementById('ent-anno');
+  const pv=entAnnoSel!==null?entAnnoSel:today().slice(0,4);
   sel.innerHTML='<option value="">Tutti gli anni</option>'+anni.map(a=>`<option value="${a}"${a===pv?' selected':''}>${a}</option>`).join('');
-  if(!anni.includes(pv)) sel.value='';
+  sel.value=anni.includes(pv)?pv:'';
   entAnno=sel.value;
   sel.parentElement.style.display=anni.length>1?'':'none';
 
@@ -4039,20 +4042,51 @@ function renderEntrate(){
 }
 // A1 — un anno selezionato: 12 barre mensili. "Tutti gli anni": una barra per anno,
 // che è la domanda con cui è nato l'archivio ("quanto ho guadagnato negli anni").
+// Cifre sopra le barre e linea della media: così si legge senza toccare niente.
+const entEtichette={id:'entEtichette',afterDatasetsDraw(chart,_a,o){
+  const ds=chart.data.datasets[0], c=chart.ctx, area=chart.chartArea;
+  const barre=chart.getDatasetMeta(0).data;
+  c.save();
+  if(o.media>0){
+    const y=chart.scales.y.getPixelForValue(o.media);
+    c.setLineDash([4,4]); c.strokeStyle='#8e8e93'; c.lineWidth=1;
+    c.beginPath(); c.moveTo(area.left,y); c.lineTo(area.right,y); c.stroke(); c.setLineDash([]);
+  }
+  const passo=(area.right-area.left)/Math.max(barre.length,1);
+  const testo=v=>v>=10000?Math.round(v/1000)+'k':Math.round(v).toLocaleString('it-IT',{useGrouping:'always'});
+  // Un solo corpo per tutte le cifre: il più grande che non fa toccare quelle vicine
+  let px=11; c.font=px+'px Inter,sans-serif';
+  const largo=Math.max(0,...ds.data.filter(v=>v>0).map(v=>c.measureText(testo(v)).width));
+  if(largo>passo-2) px=Math.max(8,Math.floor(px*(passo-2)/largo*10)/10);
+  c.font=px+'px Inter,sans-serif'; c.textAlign='center'; c.textBaseline='bottom'; c.lineWidth=3;
+  c.strokeStyle='#0d0d0d'; c.fillStyle='#e5e5ea';
+  barre.forEach((bar,i)=>{ const v=ds.data[i]; if(!(v>0)) return;
+    c.strokeText(testo(v),bar.x,bar.y-3); c.fillText(testo(v),bar.x,bar.y-3); });
+  c.restore();
+}};
 function renderEntMese(perAnno,anniMostrati){
   let labels,dati;
   if(entAnno){ labels=MESI_IT; dati=perAnno[entAnno].v; }
   else { const a=[...anniMostrati].sort(); labels=a; dati=a.map(y=>totMesi(perAnno[y].v)); }
+  const pieni=dati.filter(v=>v>0);
+  const media=entAnno&&pieni.length>1?pieni.reduce((s,v)=>s+v,0)/pieni.length:0;
+  document.getElementById('ent-mese-t').textContent=entAnno?'Incassi per mese':'Incassi per anno';
+  document.getElementById('ent-media').textContent=media?'Linea tratteggiata = media mensile, '+fEUR(media):'';
   destroyC('cEntMese');
-  sizeScroll('wrapEntMese',labels.length,labels.length>8?62:0);
+  sizeScroll('wrapEntMese',labels.length,0);     // tutto in larghezza, senza scorrere
   charts['cEntMese']=new Chart(document.getElementById('cEntMese'),{
     type:'bar',
     data:{labels,datasets:[{label:'Incassi',data:dati,
-      backgroundColor:'#3987e5',hoverBackgroundColor:'#6aa6ee',borderRadius:4,maxBarThickness:46}]},
+      backgroundColor:'#3987e5',hoverBackgroundColor:'#6aa6ee',borderRadius:4,maxBarThickness:46,
+      categoryPercentage:.86,barPercentage:.92}]},
+    plugins:[entEtichette],
     options:{responsive:true,maintainAspectRatio:false,animation:{duration:300},
-      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fEUR(c.parsed.y)}}},
-      scales:{x:{ticks:{color:'#555',font:{size:11},maxRotation:0},grid:{display:false}},
-        y:{beginAtZero:true,ticks:{color:'#555',font:{size:11},callback:v=>fEUR(v)},grid:{color:'#1a1a1a',drawTicks:false},border:{display:false}}}}});
+      layout:{padding:{top:18}},
+      plugins:{legend:{display:false},entEtichette:{media},tooltip:{callbacks:{label:c=>fEUR(c.parsed.y)}}},
+      scales:{x:{ticks:{color:'#8e8e93',font:{size:11},maxRotation:0,autoSkip:false,
+            callback:function(v){ const l=this.getLabelForValue(v); return entAnno&&this.chart.width<520?l.charAt(0):l; }},
+          grid:{display:false}},
+        y:{beginAtZero:true,display:false}}}});
 }
 // A3 — cumulato, una linea per anno: a parità di mese la più alta è l'anno migliore.
 function renderEntCum(perAnno,anni){
