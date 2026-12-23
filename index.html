@@ -895,6 +895,37 @@ html.locked body>*:not(#lock){opacity:0!important;pointer-events:none!important;
 .lk-rec.on{display:flex;}
 .lk-rec input{width:100%;background:var(--s2);border:1px solid var(--border2);border-radius:10px;color:var(--text);padding:.75rem;outline:none;}
 @media(max-width:720px){.solo-mac{display:none;}}
+/* ── NUOVO MOVIMENTO: griglia ordinata, prima le scelte più usate, Salva sempre visibile ── */
+.overlay#mo-mov .modal{display:flex;flex-direction:column;padding:0;overflow:hidden;max-height:92vh;max-height:92dvh;}
+.overlay#mo-mov .modal::before{flex-shrink:0;margin:.6rem auto 0;}
+.nm-hd{display:flex;justify-content:space-between;align-items:center;padding:.8rem 1.1rem .5rem;flex-shrink:0;}
+.modal .nm-hd h3{margin:0;}
+.nm-hd button{background:none;border:none;color:var(--text2);font-size:1.05rem;width:40px;height:40px;margin-right:-.7rem;cursor:pointer;}
+.nm-bd{padding:0 1.1rem 1.1rem;overflow-y:auto;flex:1;min-height:0;}
+.nm-ft{flex-shrink:0;padding:.7rem 1.1rem calc(.9rem + env(safe-area-inset-bottom));border-top:1px solid var(--border);}
+.nm-ft button{width:100%;min-height:48px;border:none;border-radius:0;background:#fff;color:#000;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;}
+.nm-ft button.vuoto{background:var(--s3);color:var(--text2);}
+.nm-seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--border);}
+.nm-seg button{min-height:42px;border:none;background:none;color:var(--text3);font-family:inherit;font-size:.88rem;font-weight:600;cursor:pointer;}
+.nm-seg #nm-t-uscita.on{background:rgba(255,69,58,.18);color:#ff6961;}
+.nm-seg #nm-t-entrata.on{background:rgba(48,209,88,.18);color:#30d158;}
+.nm-imp{position:relative;border-bottom:1px solid var(--border);}
+.nm-imp input#m-imp{width:100%;background:none;border:none;outline:none;color:var(--text);font-family:'Space Grotesk',sans-serif;font-size:2.4rem!important;font-weight:700;text-align:center;padding:.7rem 2.2rem;-moz-appearance:textfield;appearance:textfield;}
+.nm-imp input::-webkit-inner-spin-button,.nm-imp input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+.nm-imp input::placeholder{color:var(--text3);}
+.nm-imp span{position:absolute;right:.4rem;top:50%;transform:translateY(-50%);color:var(--text3);font-size:1.5rem;font-weight:600;}
+.nm-l{display:flex;justify-content:space-between;font-size:.76rem;color:var(--text2);margin:.95rem 0 .4rem;}
+.nm-l em{font-style:normal;color:var(--text3);}
+.nm-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;}
+.nm-g button{min-height:42px;border:1px solid var(--border);border-radius:0;background:var(--s2);color:var(--text);font-family:inherit;font-size:.78rem;line-height:1.2;padding:.25rem .3rem;cursor:pointer;overflow-wrap:break-word;}
+.nm-g button.on{background:#fff;border-color:#fff;color:#000;font-weight:600;}
+.nm-g button.alt{border-style:dashed;color:var(--text2);}
+.nm-g button.c2{grid-column:span 2;} .nm-g button.c3{grid-column:span 3;min-height:36px;}
+.nm-in{width:100%;background:var(--s2);border:1px solid var(--border);border-radius:0;color:var(--text);font-family:inherit;font-size:.85rem;padding:.62rem .75rem;outline:none;color-scheme:dark;}
+.nm-in:focus{border-color:var(--border2);}
+#m-cli-cerca{margin-bottom:.4rem;} .nm-data{margin-top:.4rem;}
+.nm-x{display:none;margin-top:.4rem;} .nm-x.aperto{display:block;}
+.nm-x .att-box{border-radius:0;}
 /* ── MOVIMENTI SU IPHONE: mese in alto, filtri a richiesta, righe divise per giorno ── */
 .mm-top{display:none;}
 @media(max-width:720px){
@@ -1501,60 +1532,58 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
 <!-- MODAL MOVIMENTO -->
 <div class="overlay" id="mo-mov">
   <div class="modal">
-    <h3 id="mm-title">Nuovo movimento</h3>
-
-    <div class="mv-seg">
-      <button type="button" class="mv-seg-btn ent" onclick="setMovTipo('entrata')"><span>↑</span> Entrata</button>
-      <button type="button" class="mv-seg-btn usc" onclick="setMovTipo('uscita')"><span>↓</span> Uscita</button>
-    </div>
-
-    <div class="mv-amount"><input type="number" id="m-imp" placeholder="0 €" step="0.01" min="0" inputmode="decimal"></div>
-
-    <div class="fg"><label>Categoria</label><div class="mv-chipgrid" id="m-cat-chips"></div></div>
-    <div class="fg">
-      <label>Viaggio (facoltativo)</label>
-      <div class="mv-chipgrid" id="m-viag-chips"></div>
-      <div class="viag-new" id="m-viag-new" style="display:none">
-        <input id="m-viag-nome" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Nome del viaggio, es. NY 2026" maxlength="40">
-        <button type="button" class="btn btn-p btn-sm" onclick="confermaViaggioNuovo()">OK</button>
-        <button type="button" class="btn btn-g btn-sm" onclick="annullaViaggioNuovo()">Annulla</button>
+    <div class="nm-hd"><h3 id="mm-title">Nuovo movimento</h3><button type="button" onclick="closeM('mo-mov')" aria-label="Chiudi">✕</button></div>
+    <div class="nm-bd" id="nm-bd">
+      <div class="nm-seg">
+        <button type="button" id="nm-t-uscita" onclick="setMovTipo('uscita')">Uscita</button>
+        <button type="button" id="nm-t-entrata" onclick="setMovTipo('entrata')">Entrata</button>
       </div>
-    </div>
-    <div class="fg" id="fg-cliente" style="display:none">
-      <label>Da chi arriva (facoltativo)</label>
-      <input class="cli-cerca" id="m-cli-cerca" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Cerca fra i clienti…" style="display:none" oninput="cercaCliente(this.value)">
-      <div class="mv-chipgrid" id="m-cli-chips"></div>
-      <div class="viag-new" id="m-cli-new" style="display:none">
-        <input id="m-cli-nome" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Nome, iniziali o codice, es. M.R." maxlength="40">
-        <button type="button" class="btn btn-p btn-sm" onclick="confermaClienteNuovo()">OK</button>
-        <button type="button" class="btn btn-g btn-sm" onclick="annullaClienteNuovo()">Annulla</button>
+      <div class="nm-imp"><input type="number" id="m-imp" placeholder="0" step="0.01" min="0" inputmode="decimal" aria-label="Importo in euro" oninput="aggiornaSalvaMov()"><span>€</span></div>
+
+      <div class="nm-l"><span>Categoria</span><em id="m-cat-nota">le più usate</em></div>
+      <div class="nm-g" id="m-cat-chips"></div>
+
+      <div id="fg-cliente" style="display:none">
+        <div class="nm-l"><span>Da chi</span></div>
+        <input class="nm-in" id="m-cli-cerca" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="40" placeholder="Cerca o aggiungi un nome…" oninput="cercaCliente(this.value)">
+        <div class="nm-g" id="m-cli-chips"></div>
+        <div class="cli-hint" id="m-cli-hint" style="display:none">Meglio iniziali o un codice: questi nomi finiscono nel foglio sincronizzato e nei backup.</div>
       </div>
-      <div class="cli-hint" id="m-cli-hint">Meglio iniziali o un codice: questi nomi finiscono nel foglio sincronizzato e nei backup.</div>
-    </div>
-    <div class="fg"><label>Asset collegato</label><div class="mv-chipgrid" id="m-asset-chips"></div></div>
 
-    <div class="fg" id="fg-new-bal" style="display:none">
-      <label>Nuovo saldo asset (opz.)</label>
-      <input type="number" id="m-newbal" placeholder="Lascia vuoto = calcolo automatico" step="0.01">
-      <div style="font-size:.67rem;color:var(--text3);margin-top:.3rem" id="m-bal-hint"></div>
-    </div>
-
-    <div class="fg">
-      <label>Data</label>
-      <div class="mv-datebtns">
-        <input type="date" id="m-data" class="mv-datein">
-        <button type="button" class="mv-today" id="m-today-btn" onclick="setMovOggi()">Oggi</button>
+      <div class="nm-l"><span id="m-conto-lbl">Da quale conto</span></div>
+      <div class="nm-g" id="m-asset-chips"></div>
+      <div id="fg-new-bal" style="display:none">
+        <div class="nm-l"><span>Correggi il saldo a mano (se serve)</span></div>
+        <input class="nm-in" type="number" id="m-newbal" placeholder="Vuoto = calcolo automatico" step="0.01" oninput="movContoScelto=true">
+        <div class="cli-hint" id="m-bal-hint"></div>
       </div>
+
+      <div class="nm-l"><span>Quando</span></div>
+      <div class="nm-g">
+        <button type="button" id="m-oggi" onclick="setMovGiorno(0)">Oggi</button>
+        <button type="button" id="m-ieri" onclick="setMovGiorno(1)">Ieri</button>
+        <button type="button" id="m-altro" onclick="setMovAltroGiorno()">Altro giorno</button>
+      </div>
+      <input type="date" id="m-data" class="nm-in nm-data" aria-label="Data del movimento">
+
+      <div class="nm-l"><span>Se serve</span></div>
+      <div class="nm-g">
+        <button type="button" id="nm-b-nota" onclick="toggleExtraMov('nota')"></button>
+        <button type="button" id="nm-b-viag" onclick="toggleExtraMov('viag')"></button>
+        <button type="button" id="nm-b-doc" onclick="toggleExtraMov('doc')"></button>
+      </div>
+      <div class="nm-x" id="nm-x-nota"><input class="nm-in" id="m-desc" placeholder="Scrivi una nota…" oninput="renderExtraMov()"></div>
+      <div class="nm-x" id="nm-x-viag">
+        <div class="nm-g" id="m-viag-chips"></div>
+        <div class="viag-new" id="m-viag-new" style="display:none">
+          <input id="m-viag-nome" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Nome del viaggio, es. NY 2026" maxlength="40">
+          <button type="button" class="btn btn-p btn-sm" onclick="confermaViaggioNuovo()">OK</button>
+          <button type="button" class="btn btn-g btn-sm" onclick="annullaViaggioNuovo()">Annulla</button>
+        </div>
+      </div>
+      <div class="nm-x" id="nm-x-doc"><div class="att-box" id="m-att"></div></div>
     </div>
-
-    <div class="fg"><label>Descrizione (facoltativa)</label><input id="m-desc" placeholder="Vuoto = usa il cliente o la categoria"></div>
-
-    <div class="fg"><label>Documenti</label><div class="att-box" id="m-att"></div></div>
-
-    <div class="mf">
-      <button class="btn btn-g" onclick="closeM('mo-mov')">Annulla</button>
-      <button class="btn btn-p" onclick="saveMov()">Salva</button>
-    </div>
+    <div class="nm-ft"><button type="button" id="nm-salva" onclick="saveMov()">Salva</button></div>
   </div>
 </div>
 
@@ -2833,14 +2862,19 @@ function saveSnap(){
 
 // ── MOV MODAL ── (stile cubettoni: stato tenuto in variabili invece che in <select>)
 let movTipo='uscita', movCat=null, movAssetId='';
+let movCatAll=false, movContiAperti=false, movContoScelto=false, movAltro=false;
+let movCatOpts=[], movExtra={};
 function openMov(id){
+  const m=id?db.movimenti.find(x=>x.id===id):null;
+  // Un trasferimento sono due movimenti gemelli: modificarne uno solo da qui
+  // sbaglierebbe i saldi. Ci si arrivava dalla ricerca globale.
+  if(m&&m.tipo==='trasferimento'){ alert('Un trasferimento non si modifica da qui.\n\nPer cambiarlo eliminalo da Movimenti e rifallo con ⇄ Trasferimento.'); return; }
   eMov=id||null;
   // Id deciso all'APERTURA, non al salvataggio: così si può allegare lo scontrino
   // mentre si registra la spesa, che è l'unico momento in cui ce l'hai in mano.
   // Se poi si annulla, il documento resta in archivio marcato "non collegato"
   // invece di sparire — un file caricato su Drive non deve poter evaporare.
   movDocId = id || uid();
-  const m=id?db.movimenti.find(x=>x.id===id):null;
   document.getElementById('mm-title').textContent=m?'Modifica movimento':'Nuovo movimento';
   document.getElementById('m-desc').value=m?.desc||'';
   document.getElementById('m-imp').value=m?.importo||'';
@@ -2848,44 +2882,108 @@ function openMov(id){
   movTipo=m?.tipo||'uscita';
   movCat=m?.cat||null;
   movAssetId=m?.assetId||'';
-  movAssetAll=false;
+  movAssetAll=false; movCatAll=false; movContiAperti=false;
+  movContoScelto=!!m;            // in modifica il conto non si tocca mai da solo
+  if(!m) movAssetId=contoAbituale(movTipo,null);
   movViaggio=m?.viaggio||'';
   movCliente=m?.cliente||'';
   movCliAll=false; movCliQ='';
+  document.getElementById('m-cli-cerca').value='';
   renderMovSeg();
   renderMovCatChips();
   annullaViaggioNuovo();
   renderMovViagChips();
-  annullaClienteNuovo();
   renderMovCliChips();
   renderMovAssetChips();
-  onMovAssetChange();
-  const dIn=document.getElementById('m-data');
-  dIn.value=m?.data||today();
+  document.getElementById('m-data').value=m?.data||today();
+  movAltro=false;
   syncMovTodayBtn();
   renderAtt('m-att','movimento',movDocId);
+  movExtra={nota:!!dimNormalizza(m?.desc),viag:!!movViaggio,doc:docsDi('movimento',movDocId).length>0};
+  renderExtraMov();
+  aggiornaSalvaMov();
   document.getElementById('mo-mov').classList.add('open');
+  document.getElementById('nm-bd').scrollTop=0;
+  if(!m && window.matchMedia('(pointer:fine)').matches) document.getElementById('m-imp').focus();
 }
-function renderMovSeg(){
-  document.querySelectorAll('.mv-seg-btn').forEach(b=>{
-    const isEnt=b.classList.contains('ent');
-    b.classList.toggle('sel', (isEnt&&movTipo==='entrata')||(!isEnt&&movTipo==='uscita'));
+// Valori più usati negli ultimi 90 giorni, dal più frequente. Dedotto dai movimenti:
+// nessun dato nuovo salvato, e l'ordine segue le abitudini da solo.
+function piuUsati(campo,filtro){
+  const x=new Date(today()+'T12:00:00'); x.setDate(x.getDate()-90);
+  const da=x.toISOString().slice(0,10), n={};
+  db.movimenti.forEach(m=>{
+    if(m.tipo==='trasferimento'||m.data<da||(filtro&&!filtro(m))) return;
+    const v=campo==='assetId'?m.assetId:dimNormalizza(m[campo]);
+    if(v) n[v]=(n[v]||0)+1;
   });
+  return Object.keys(n).sort((a,b)=>n[b]-n[a]);
+}
+// Conto usato di solito per quella categoria; se non ce n'è, quello usato di solito per quel tipo
+function contoAbituale(tipo,cat){
+  const ok=id=>db.assets.some(a=>a.id===id&&TIPI_PAGAMENTO.includes(a.tipo));
+  return (cat&&piuUsati('assetId',m=>m.tipo===tipo&&m.cat===cat).find(ok))
+    || piuUsati('assetId',m=>m.tipo===tipo).find(ok) || '';
+}
+function proponiConto(){
+  if(movContoScelto) return;
+  movAssetId=contoAbituale(movTipo,movCat); renderMovAssetChips();
+}
+// Pulsante "Altre/Altri": riempie quel che resta dell'ultima riga da tre
+function altBtn(n,testo,fn){ const c=3-(n%3); return `<button type="button" class="alt${c>1?' c'+c:''}" onclick="${fn}">${testo}</button>`; }
+function renderMovSeg(){
+  ['uscita','entrata'].forEach(t=>document.getElementById('nm-t-'+t).classList.toggle('on',movTipo===t));
+  document.getElementById('m-conto-lbl').textContent=movTipo==='entrata'?'Su quale conto':'Da quale conto';
 }
 function setMovTipo(t){
+  if(t===movTipo) return;
   movTipo=t;
-  movCat=null;
+  movCat=null; movCatAll=false;
   renderMovSeg();
   renderMovCatChips();
   renderMovCliChips();   // il campo "Da chi" esiste solo sulle entrate
+  proponiConto();
+  aggiornaSalvaMov();
 }
+// Nessuna categoria preselezionata: prima partiva da "Cibo" e una spesa poteva finirci per sbaglio
 function renderMovCatChips(){
-  const cats=movTipo==='entrata'?CAT_IN:CAT_OUT;
-  if(!movCat || !cats.includes(movCat)) movCat=cats[0];
-  document.getElementById('m-cat-chips').innerHTML=cats.map(c=>
-    `<button type="button" class="mv-chip${c===movCat?' sel':''}" onclick="setMovCat('${c.replace(/'/g,"\\'")}')">${esc(c)}</button>`).join('');
+  const cats=movTipo==='entrata'?CAT_IN:CAT_OUT, max=movTipo==='entrata'?5:6;
+  const usate=piuUsati('cat',m=>m.tipo===movTipo).filter(c=>cats.includes(c));
+  const ord=[...usate,...cats.filter(c=>!usate.includes(c))];
+  let mostra=movCatAll?ord:ord.slice(0,max);
+  // La categoria scelta si vede sempre, anche se è vecchia e non più in elenco
+  if(movCat&&!mostra.includes(movCat)) mostra=movCatAll?[movCat,...mostra]:[...mostra.slice(0,max-1),movCat];
+  movCatOpts=mostra;
+  const resto=ord.filter(c=>!mostra.includes(c)).length;
+  document.getElementById('m-cat-nota').textContent=movCatAll?'tutte':'le più usate';
+  document.getElementById('m-cat-chips').innerHTML=mostra.map((c,i)=>
+    `<button type="button" class="${c===movCat?'on':''}" onclick="setMovCatIdx(${i})">${esc(c)}</button>`).join('')
+    +(movCatAll?altBtn(mostra.length,'Mostra meno ▴','toggleCatMov()'):resto?altBtn(mostra.length,`Altre ${resto} ▾`,'toggleCatMov()'):'');
 }
-function setMovCat(c){ movCat=c; renderMovCatChips(); renderMovCliChips(); }
+function toggleCatMov(){ movCatAll=!movCatAll; renderMovCatChips(); }
+function setMovCatIdx(i){ setMovCat(movCatOpts[i]); }
+function setMovCat(c){ movCat=c; movCatAll=false; if(!eMov&&c!==CLI_CAT) movCliente=''; renderMovCatChips(); renderMovCliChips(); proponiConto(); }
+function aggiornaSalvaMov(){
+  const v=parseFloat(document.getElementById('m-imp').value)||0, b=document.getElementById('nm-salva');
+  b.classList.toggle('vuoto',!v);
+  b.textContent=v?`Salva ${movTipo} di ${v.toLocaleString('it-IT',{minimumFractionDigits:v%1?2:0,maximumFractionDigits:2})} €`:'Salva';
+}
+// Nota, viaggio e documento stanno chiusi; se contengono qualcosa il pulsante lo dice
+function renderExtraMov(){
+  const pieno={nota:!!dimNormalizza(document.getElementById('m-desc').value),viag:!!movViaggio,doc:docsDi('movimento',movDocId).length>0};
+  const nome={nota:'Nota',viag:'Viaggio',doc:'Documento'};
+  Object.keys(nome).forEach(k=>{
+    document.getElementById('nm-x-'+k).classList.toggle('aperto',!!movExtra[k]);
+    const b=document.getElementById('nm-b-'+k);
+    b.textContent=(pieno[k]?'✓ ':movExtra[k]?'− ':'+ ')+nome[k];
+    b.classList.toggle('on',pieno[k]);
+  });
+}
+function toggleExtraMov(k){
+  movExtra[k]=!movExtra[k]; renderExtraMov();
+  if(!movExtra[k]) return;
+  if(k==='nota') document.getElementById('m-desc').focus();
+  document.getElementById('nm-x-'+k).scrollIntoView({block:'nearest'});
+}
 // ── Chip "Viaggio" nella modale movimento ──
 // La lista dei viaggi NON è una chiave nuova in pat4: si ricava dai valori distinti
 // già presenti nei movimenti (stessa filosofia di storicoAggiornamenti()). Così non
@@ -2899,8 +2997,9 @@ function renderMovViagChips(){
   const el=document.getElementById('m-viag-chips');
   if(!el)return;
   el.innerHTML=movViagOpts.map((v,i)=>
-    `<button type="button" class="mv-chip${v===movViaggio?' sel':''}" onclick="setMovViaggioIdx(${i})">${v?'✈ '+esc(v):'— nessuno —'}</button>`).join('')
-    +`<button type="button" class="mv-chip viag-add" onclick="nuovoViaggioInput()">+ Nuovo</button>`;
+    `<button type="button" class="${v===movViaggio?'on':''}" onclick="setMovViaggioIdx(${i})">${v?'✈ '+esc(v):'Nessuno'}</button>`).join('')
+    +altBtn(movViagOpts.length,'+ Nuovo','nuovoViaggioInput()');
+  renderExtraMov();
 }
 function setMovViaggioIdx(i){ movViaggio=movViagOpts[i]||''; annullaViaggioNuovo(); renderMovViagChips(); }
 function nuovoViaggioInput(){
@@ -2926,12 +3025,12 @@ document.getElementById('m-viag-nome')?.addEventListener('keydown',e=>{
 // Stessa struttura dei viaggi — nessuna anagrafica, elenco dedotto, nomi passati
 // per indice e mai interpolati in un onclick — con tre differenze volute, che
 // nascono dalla cardinalità: i clienti sono decine, i viaggi quattro.
-//  1. si mostrano solo i CLI_CHIP usati più di recente, il resto dietro "+ Altri N",
-//     perché 50 chip sono il muro che il 10/08 è stato tolto dagli asset;
-//  2. c'è un campo di ricerca, che compare da CLI_CHIP+1 clienti in su;
+//  1. si mostrano solo i CLI_CHIP più frequenti negli ultimi 90 giorni (poi i più
+//     recenti), il resto dietro "Altri N";
+//  2. un campo solo per cercare e per aggiungere: se il nome non c'è compare "+ Aggiungi";
 //  3. nessuna preselezione dell'ultimo cliente usato: attribuirebbe un incasso al
 //     cliente sbagliato in silenzio, che è peggio di un campo vuoto.
-const CLI_CHIP=8;
+const CLI_CHIP=5;
 function renderMovCliChips(){
   const box=document.getElementById('fg-cliente');
   if(!box) return;
@@ -2940,54 +3039,39 @@ function renderMovCliChips(){
   const campoVisibile = movTipo==='entrata' && (movCat===CLI_CAT || !!movCliente);
   box.style.display = campoVisibile ? '' : 'none';
   if(!campoVisibile) return;
-  const tutti=clientiElenco();
-  let list=[...tutti];
-  if(movCliente && !list.includes(movCliente)) list.unshift(movCliente);
-  const q=dimNormalizza(movCliQ).toLowerCase();
-  if(q) list=list.filter(v=>v.toLowerCase().includes(q));
-  const nascosti=Math.max(0,list.length-CLI_CHIP);
+  const usati=piuUsati('cliente',m=>m.tipo==='entrata');
+  const tutti=[...usati,...clientiElenco().filter(v=>!usati.includes(v))];
+  if(movCliente && !tutti.includes(movCliente)) tutti.unshift(movCliente);
+  const q=dimNormalizza(movCliQ), ql=q.toLowerCase();
+  const list=q?tutti.filter(v=>v.toLowerCase().includes(ql)):tutti;
   let mostra=(movCliAll||q)?list:list.slice(0,CLI_CHIP);
-  // il cliente selezionato dev'essere sempre visibile, altrimenti la chip attiva
-  // non esiste e il movimento sembra non assegnato
-  if(movCliente && list.includes(movCliente) && !mostra.includes(movCliente)) mostra=[movCliente,...mostra];
-  const cerca=document.getElementById('m-cli-cerca');
-  if(cerca) cerca.style.display = tutti.length>CLI_CHIP ? '' : 'none';
-  movCliOpts=['',...mostra];
-  const el=document.getElementById('m-cli-chips');
-  if(!el) return;
-  el.innerHTML=movCliOpts.map((v,i)=>
-      `<button type="button" class="mv-chip${v===movCliente?' sel':''}" onclick="setMovClienteIdx(${i})">${v?'👤 '+esc(v):'— nessuno —'}</button>`).join('')
-    +(!movCliAll&&!q&&nascosti>0?`<button type="button" class="mv-chip viag-add" onclick="mostraTuttiClienti()">+ Altri ${nascosti}</button>`:'')
-    +`<button type="button" class="mv-chip viag-add" onclick="nuovoClienteInput()">+ Nuovo</button>`;
+  // il cliente selezionato dev'essere sempre visibile, altrimenti il movimento sembra non assegnato
+  if(movCliente && !q && !mostra.includes(movCliente)) mostra=[movCliente,...mostra.slice(0,CLI_CHIP-1)];
+  const resto=list.length-mostra.length;
+  const nuovo=q && !tutti.some(v=>v.toLowerCase()===ql);
+  movCliOpts=mostra;
+  document.getElementById('m-cli-hint').style.display=nuovo?'':'none';
+  document.getElementById('m-cli-chips').innerHTML=mostra.map((v,i)=>
+      `<button type="button" class="${v===movCliente?'on':''}" onclick="setMovClienteIdx(${i})">${esc(v)}</button>`).join('')
+    +(nuovo?altBtn(mostra.length,`+ Aggiungi «${esc(q)}»`,'aggiungiClienteMov()')
+      :q?'':movCliAll?altBtn(mostra.length,'Mostra meno ▴','toggleClientiMov()')
+      :resto>0?altBtn(mostra.length,`Altri ${resto} ▾`,'toggleClientiMov()'):'');
 }
-function setMovClienteIdx(i){ movCliente=movCliOpts[i]||''; annullaClienteNuovo(); renderMovCliChips(); }
-function mostraTuttiClienti(){ movCliAll=true; renderMovCliChips(); }
+function pulisciCercaCli(){ movCliQ=''; movCliAll=false; document.getElementById('m-cli-cerca').value=''; }
+// Toccare di nuovo il nome scelto lo toglie
+function setMovClienteIdx(i){ const v=movCliOpts[i]||''; movCliente=v===movCliente?'':v; pulisciCercaCli(); renderMovCliChips(); }
+function toggleClientiMov(){ movCliAll=!movCliAll; renderMovCliChips(); }
 function cercaCliente(v){ movCliQ=v; renderMovCliChips(); }
-function nuovoClienteInput(){
-  const box=document.getElementById('m-cli-new');
-  if(!box) return;
-  box.style.display='flex';
-  const inp=document.getElementById('m-cli-nome');
-  inp.value=''; inp.focus();
+function aggiungiClienteMov(){
+  const v=dimNormalizza(movCliQ); if(!v) return;
+  movCliente=dimEsistente('cliente',v)||v;   // stesso nome con maiuscole diverse = stesso cliente
+  pulisciCercaCli(); renderMovCliChips();
 }
-function annullaClienteNuovo(){ const b=document.getElementById('m-cli-new'); if(b) b.style.display='none'; }
-function confermaClienteNuovo(){
-  const inp=document.getElementById('m-cli-nome');
-  const v=dimNormalizza(inp?.value);
-  if(!v) return;
-  // Se esiste già lo stesso nome con maiuscole diverse, si riusa quello invece di
-  // creare un doppione che poi andrebbe fuso a mano.
-  const gia=dimEsistente('cliente',v);
-  if(gia && gia!==v && !confirm(`Esiste già "${gia}".\n\nOK = uso quello (consigliato). Annulla = creo "${v}" come cliente separato.`)){
-    movCliente=v;
-  } else {
-    movCliente=gia||v;
-  }
-  annullaClienteNuovo();
-  renderMovCliChips();
-}
-document.getElementById('m-cli-nome')?.addEventListener('keydown',e=>{
-  if(e.key==='Enter'){ e.preventDefault(); confermaClienteNuovo(); }
+document.getElementById('m-cli-cerca')?.addEventListener('keydown',e=>{
+  if(e.key!=='Enter') return;
+  e.preventDefault();
+  if(movCliOpts.length===1){ if(movCliOpts[0]!==movCliente) setMovClienteIdx(0); }
+  else if(!movCliOpts.length) aggiungiClienteMov();
 });
 // ── Asset selezionabili come mezzo di pagamento ──
 // Titoli di investimento e crypto non si usano per pagare: a un titolo ci si arriva
@@ -3010,22 +3094,57 @@ function chipsAsset(elId,selId,fn,tutti){
       `<button type="button" class="mv-chip${a.id===selId?' sel':''}" onclick="${fn}('${a.id}')">${esc(a.nome)}</button>`).join('')
     +(!espansa&&nascosti>0?`<button type="button" class="mv-chip viag-add" onclick="${fn==='setMovAsset'?'mostraTuttiAssetMov':'mostraTuttiAssetScad'}()">+ Altri ${nascosti}</button>`:'');
 }
-function renderMovAssetChips(){ chipsAsset('m-asset-chips',movAssetId,'setMovAsset',movAssetAll); }
+let movContoOpts=[];
+function renderMovAssetChips(){
+  const pag=assetPagamento(), usati=piuUsati('assetId').map(id=>pag.find(a=>a.id===id)).filter(Boolean);
+  const ord=[...usati,...pag.filter(a=>!usati.includes(a))];
+  const sel=db.assets.find(a=>a.id===movAssetId);
+  let mostra=ord.slice(0,3);
+  if(movContiAperti) mostra=movAssetAll?[...ord,...db.assets.filter(a=>!ord.includes(a))]:ord;
+  // il conto scelto si vede sempre, anche se è un titolo
+  if(sel&&!mostra.includes(sel)) mostra=movContiAperti?[...mostra,sel]:[...mostra.slice(0,2),sel];
+  let opts=mostra.map(a=>({id:a.id,nome:a.nome}));
+  if(movContiAperti||!sel) opts.push({id:'',nome:'Nessun conto'});
+  movContoOpts=opts;
+  const titoli=db.assets.length-mostra.length;
+  let h=opts.map((o,i)=>`<button type="button" class="${o.id===movAssetId?'on':''}" onclick="setMovContoIdx(${i})">${esc(o.nome)}</button>`).join('');
+  // Titoli e crypto: rari ma leciti (cedole accreditate sul deposito)
+  if(movContiAperti&&!movAssetAll&&titoli>0) h+=altBtn(opts.length,`Titoli e crypto (${titoli}) ▾`,'mostraTuttiAssetMov()')+altBtn(0,'Mostra meno ▴','toggleContiMov()');
+  else h+=altBtn(opts.length,movContiAperti?'Mostra meno ▴':'Altri conti ▾','toggleContiMov()');
+  document.getElementById('m-asset-chips').innerHTML=h;
+  onMovAssetChange();
+}
 function mostraTuttiAssetMov(){ movAssetAll=true; renderMovAssetChips(); }
-function setMovAsset(id){ movAssetId=id; renderMovAssetChips(); onMovAssetChange(); }
-function setMovOggi(){ document.getElementById('m-data').value=today(); syncMovTodayBtn(); }
+function toggleContiMov(){
+  movContiAperti=!movContiAperti; movAssetAll=false;
+  if(!movContiAperti) document.getElementById('m-newbal').value='';   // campo nascosto = nessuna correzione
+  renderMovAssetChips();
+}
+function setMovContoIdx(i){ setMovAsset(movContoOpts[i].id); }
+function setMovAsset(id){ movAssetId=id; movContoScelto=true; renderMovAssetChips(); }
+function giornoISO(indietro){
+  const x=new Date(today()+'T12:00:00'); x.setDate(x.getDate()-indietro);
+  return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`;
+}
+function setMovGiorno(n){ movAltro=false; document.getElementById('m-data').value=giornoISO(n); syncMovTodayBtn(); }
+function setMovAltroGiorno(){
+  movAltro=true; syncMovTodayBtn();
+  try{ document.getElementById('m-data').showPicker(); }catch(e){}
+}
 function syncMovTodayBtn(){
-  const isToday=document.getElementById('m-data').value===today();
-  document.getElementById('m-today-btn').classList.toggle('sel',isToday);
-  document.getElementById('m-data').classList.toggle('sel',!isToday);
+  const el=document.getElementById('m-data'), oggi=el.value===today(), ieri=el.value===giornoISO(1);
+  const altro=movAltro||(!oggi&&!ieri);
+  document.getElementById('m-oggi').classList.toggle('on',oggi&&!altro);
+  document.getElementById('m-ieri').classList.toggle('on',ieri&&!altro);
+  document.getElementById('m-altro').classList.toggle('on',altro);
+  el.style.display=altro?'':'none';
 }
 document.getElementById('m-data')?.addEventListener('change',syncMovTodayBtn);
+// La correzione manuale del saldo compare solo aprendo "Altri conti"
 function onMovAssetChange(){
-  const a=db.assets.find(x=>x.id===movAssetId);
-  const fg=document.getElementById('fg-new-bal');
-  const hint=document.getElementById('m-bal-hint');
-  if(a){ fg.style.display='block'; hint.textContent=`Saldo attuale: ${fEUR(a.eur)} — lascia vuoto per aggiornamento automatico`; }
-  else { fg.style.display='none'; }
+  const a=db.assets.find(x=>x.id===movAssetId), fg=document.getElementById('fg-new-bal');
+  fg.style.display=a&&movContiAperti?'':'none';
+  if(a) document.getElementById('m-bal-hint').textContent=`Saldo attuale: ${fEUR(a.eur)} — lascia vuoto per aggiornamento automatico`;
 }
 function saveMov(){
   const desc=document.getElementById('m-desc').value.trim();
@@ -3037,6 +3156,7 @@ function saveMov(){
   // rinomina del cliente si propaga anche alle righe senza descrizione, invece di
   // lasciarle congelate su un nome che non esiste più.
   if(!importo)return alert('Inserisci un importo.');
+  if(!movCat)return alert('Scegli una categoria.');
   const assetId=movAssetId;
   const tipo=movTipo;
   const cat=movCat;
@@ -6803,6 +6923,7 @@ function renderAtt(elId,rifTipo,rifId){
 }
 function refreshAttBoxes(){
   if(attCtx) renderAtt(attCtx.elId,attCtx.rifTipo,attCtx.rifId);
+  if(attCtx&&attCtx.elId==='m-att') renderExtraMov();
   if(storScadId && document.getElementById('mo-stor').classList.contains('open')) renderStorico();
   const pg=document.getElementById('page-documenti');
   if(pg&&pg.classList.contains('active')) renderDocumenti();
