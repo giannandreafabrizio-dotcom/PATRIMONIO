@@ -259,6 +259,14 @@ tbody tr:hover td{background:var(--s2);}
 .st-bb i.e{background:rgba(74,222,128,.35);border-color:#4ade80;}
 .st-bb i.u{background:rgba(248,113,113,.35);border-color:#f87171;}
 .st-d{font-size:.66rem;color:#8e8e93;margin-top:6px;white-space:nowrap;}
+.vm{display:flex;}
+.vm-m{flex:1;text-align:center;}
+.vm-v{font-size:.72rem;font-weight:600;white-space:nowrap;margin-bottom:8px;}
+.vm-a{position:relative;height:160px;}
+.vm-a u{position:absolute;left:0;right:0;height:1px;background:rgba(255,255,255,.14);}
+.vm-a i{position:absolute;left:50%;width:26px;margin-left:-13px;box-sizing:border-box;border:1.5px solid #4ade80;background:rgba(74,222,128,.35);}
+.vm-a i.neg{border-color:#f87171;background:rgba(248,113,113,.35);}
+.vm-d{font-size:.66rem;color:#8e8e93;margin-top:6px;white-space:nowrap;}
 .gcard-hd{padding:.9rem 1.1rem 0;font-size:.8rem;color:#8e8e93;font-weight:500;}
 
 /* ══ Dashboard in una schermata (04/08/2026) ══
@@ -5230,11 +5238,32 @@ function renderAnd(){
 }
 
 // ── NUOVO GRAFICO: variazione mese su mese del patrimonio totale ──
+// Variazione mensile su iPhone: 6 mesi per schermata, angoli vivi (23/12/2026)
+function variazioneMobile(wrap,labels,deltas){
+  const su=Math.max(0,...deltas), giu=Math.max(0,...deltas.map(d=>-d));
+  const tot=su+giu||1, zero=su/tot*100;
+  wrap.style.height='auto';
+  const inner=wrap.firstElementChild;
+  inner.style.width=Math.max(100,labels.length/6*100)+'%';
+  inner.innerHTML='<div class="vm">'+deltas.map((d,i)=>{
+    const v=Math.round(d), h=Math.abs(d)/tot*100;
+    return `<div class="vm-m"><div class="vm-v" style="color:${v>=0?'#30d158':'#ff453a'}">${v>=0?'+':'−'}${Math.abs(v).toLocaleString('it-IT')}</div><div class="vm-a"><i class="${v>=0?'':'neg'}" style="top:${d>=0?zero-h:zero}%;height:${h}%"></i><u style="top:${zero}%"></u></div><div class="vm-d">${labels[i].replace(/ 20/,' ')}</div></div>`;
+  }).join('')+'</div>';
+  scrollToNow(wrap.id);
+}
+
 function renderDelta(){
   destroyC('cDelta');
+  const wrap=document.getElementById('wrapDelta');
+  const mobile=window.matchMedia('(max-width:720px)').matches;
+  if(wrap && !mobile && !document.getElementById('cDelta')){   // finestra tornata larga
+    wrap.style.height='300px';
+    wrap.firstElementChild.innerHTML='<canvas id="cDelta"></canvas>';
+  }
   const cvs=document.getElementById('cDelta');
-  if(!cvs) return;
+  if(!cvs && !(mobile && wrap)) return;
   if(!db.snapshots.length || !db.assets.length){
+    if(!cvs) return;
     charts['cDelta']=new Chart(cvs,{type:'bar',data:{labels:[],datasets:[]},options:{maintainAspectRatio:false,plugins:{legend:{display:false}}}});
     return;
   }
@@ -5257,6 +5286,7 @@ function renderDelta(){
   for(let i=1;i<months.length;i++){ labels.push(monthLabelIt(months[i])); deltas.push(totByMonth[i]-totByMonth[i-1]); }
   // Stessa finestra del selettore periodo (period in mesi, 0 = tutto)
   if(period && labels.length>period){ labels=labels.slice(-period); deltas=deltas.slice(-period); }
+  if(mobile){ variazioneMobile(wrap,labels,deltas); return; }
   const bg=deltas.map(d=>d>=0?'rgba(74,222,128,.35)':'rgba(248,113,113,.35)');
   const bd=deltas.map(d=>d>=0?'#4ade80':'#f87171');
   sizeScroll('wrapDelta',labels.length,80);
