@@ -414,6 +414,27 @@ tbody tr:hover td{background:var(--s2);}
   #page-asset .grp-more b{color:inherit;}
 }
 
+/* Scadenze su iPhone: divise per urgenza, angoli vivi (24/12/2026) */
+@media(max-width:720px){
+  #page-scadenze .page-hd p,#page-scadenze .scad-summary,#page-scadenze .scad-filters{display:none;}
+  #page-scadenze .page-hd .btn{width:100%;min-height:44px;justify-content:center;border-radius:0;}
+  #page-scadenze .scad-list{gap:0;}
+  .sm-h{display:flex;justify-content:space-between;font-size:.76rem;color:var(--text2);margin:1.1rem 0 .4rem;}
+  .sm-h b{color:var(--text);}
+  .sm-box{background:var(--s1);border:1px solid var(--border);}
+  .sm-r+.sm-r{border-top:1px solid var(--border);}
+  .sm-riga{display:flex;gap:.7rem;align-items:center;width:100%;min-height:54px;padding:.55rem .85rem;background:none;border:none;text-align:left;color:var(--text);font-family:inherit;cursor:pointer;}
+  .sm-n{flex:1;min-width:0;font-size:.9rem;font-weight:500;}
+  .sm-n small{display:block;font-size:.72rem;font-weight:400;color:var(--text3);margin-top:2px;}
+  .sm-n small.rosso{color:var(--red);} .sm-n small.giallo{color:var(--yellow);} .sm-n small.disd{color:var(--orange);}
+  .sm-imp{font-weight:600;font-size:.9rem;white-space:nowrap;}
+  .sm-az{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem;padding:0 .85rem .7rem;}
+  .sm-az button{min-height:38px;padding:0 .9rem;border-radius:0;border:1px solid var(--border);background:var(--s2);color:var(--text);font-family:inherit;font-size:.8rem;cursor:pointer;}
+  .sm-az button.p{background:rgba(48,209,88,.14);border-color:var(--green);color:var(--green);font-weight:600;}
+  .sm-az button.d{border-color:var(--orange);color:var(--orange);}
+  .sm-piu{display:block;width:100%;min-height:44px;background:none;border:none;color:#0a84ff;font-family:inherit;font-size:.8rem;cursor:pointer;}
+}
+
 /* Movimenti — righe swipeabili stile iOS Mail (solo mobile) */
 .mov-list{display:none;}
 .mov-row-wrap{position:relative;border-radius:12px;overflow:hidden;margin-bottom:7px;touch-action:pan-y;}
@@ -6491,6 +6512,64 @@ function storLink(s){
   return n? ` · <button type="button" class="scad-stor" onclick="openStorico('${s.id}')">🕘 Storico (${n})</button>`:'';
 }
 
+// Su iPhone (24/12/2026): tre blocchi per urgenza al posto di chip e filtri.
+// Il tocco sulla riga apre le azioni; quelle urgenti le mostrano già.
+const SM_AVANTI=5;
+let smAperta=null, smTutte=false, smPausa=false;
+function toccaScad(id){ smAperta=smAperta===id?null:id; renderScad(); }
+function toggleScadAvanti(){ smTutte=!smTutte; renderScad(); }
+function toggleScadPausa(){ smPausa=!smPausa; renderScad(); }
+function smData(iso){
+  const [y,m,d]=iso.split('-');
+  const n=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'][m-1];
+  return `${+d} ${n}${y!==today().slice(0,4)?' '+y.slice(2):''}`;
+}
+function renderScadMobile(list,arr){
+  const urg=x=>x.st.stato==='rosso'||x.st.stato==='giallo';
+  const disd=x=>!!(x.sd&&x.sd.stato==='ora');
+  const quando=x=>x.st.stato==='verde'?(x.st.prossima||'9999'):(x.st.refDate||'9999');
+  const per=(a,b)=>quando(a)<quando(b)?-1:1;
+  const ora=arr.filter(x=>urg(x)||disd(x)).sort((a,b)=>(disd(b)-disd(a))||per(a,b));
+  const avanti=arr.filter(x=>!urg(x)&&!disd(x)&&x.st.stato!=='pausa').sort(per);
+  const pausa=arr.filter(x=>x.st.stato==='pausa');
+  const imp=s=>s.importo?(s.importoTipo==='variabile'?'~':'')+fImp(s.importo):(s.importoTipo==='variabile'?'variabile':'—');
+  const riga=({s,st,sd})=>{
+    const d=sd&&sd.stato==='ora', u=st.stato==='rosso'||st.stato==='giallo';
+    const g=st.giorni;
+    let sub;
+    if(st.stato==='rosso') sub=`<small class="rosso">scaduta il ${smData(st.refDate)}</small>`;
+    else if(st.stato==='giallo') sub=`<small class="giallo">${g===0?'oggi':g===1?'domani':'tra '+g+' giorni'} · ${smData(st.refDate)}</small>`;
+    else if(st.stato==='verde') sub=`<small>✓ pagata${st.prossima?' · prossima '+smData(st.prossima):''}</small>`;
+    else if(st.stato==='pausa') sub=`<small>in pausa</small>`;
+    else sub=`<small>${st.refDate?smData(st.refDate)+' · ':''}${cadLabel(s.cadenza)}</small>`;
+    if(d) sub+=`<small class="disd">🚪 disdici entro il ${smData(sd.termine)}</small>`;
+    const aperta=smAperta===s.id;
+    const b=[];
+    if(d) b.push(`<button type="button" class="d" onclick="segnaDisdetta('${s.id}')">🚪 Disdetta fatta</button>`);
+    if(st.stato==='pausa'){ if(aperta) b.push(`<button type="button" class="p" onclick="attivaScad('${s.id}')">▶ Attiva</button>`); }
+    else if(st.stato!=='verde'&&(u||aperta)) b.push(`<button type="button" class="p" onclick="segnaPagato('${s.id}')">Segna pagato</button>`);
+    if(aperta){
+      if((s.pagamenti||[]).length+docsDi('scadenza',s.id).length) b.push(`<button type="button" onclick="openStorico('${s.id}')">🕘 Storico</button>`);
+      b.push(`<button type="button" onclick="openScad('${s.id}')">✎ Modifica</button>`);
+    }
+    return `<div class="sm-r"><button type="button" class="sm-riga" onclick="toccaScad('${s.id}')" aria-expanded="${aperta}">
+      <span class="sm-n">${esc(s.nome)}${sub}</span><span class="sm-imp">${imp(s)}</span></button>${b.length?`<div class="sm-az">${b.join('')}</div>`:''}</div>`;
+  };
+  const tot=ora.filter(urg).reduce((t,x)=>t+(+x.s.importo||0),0);
+  let h='';
+  if(ora.length) h+=`<div class="sm-h"><span>Da fare</span>${tot?`<b>${fImp(tot)}</b>`:''}</div><div class="sm-box">${ora.map(riga).join('')}</div>`;
+  else h+=`<div class="scad-empty">Niente da pagare per ora. 🎉</div>`;
+  if(avanti.length){
+    const v=smTutte?avanti:avanti.slice(0,SM_AVANTI);
+    h+=`<div class="sm-h"><span>Più avanti</span></div><div class="sm-box">${v.map(riga).join('')}`
+      +(avanti.length>SM_AVANTI?`<button type="button" class="sm-piu" onclick="toggleScadAvanti()">${smTutte?'Mostra meno ▴':'Altre '+(avanti.length-SM_AVANTI)+' ▾'}</button>`:'')+`</div>`;
+  }
+  if(pausa.length){
+    h+=`<div class="sm-h"><span>In pausa</span></div><div class="sm-box"><button type="button" class="sm-piu" onclick="toggleScadPausa()">${smPausa?'Nascondi ▴':'Mostra '+pausa.length+' ▾'}</button>${smPausa?pausa.map(riga).join(''):''}</div>`;
+  }
+  list.innerHTML=h;
+}
+
 function renderScad(){
   const list=document.getElementById('scad-list'); if(!list) return;
   const arr=(db.scadenze||[]).map(s=>({s,st:statoScad(s),sd:statoDisdetta(s)}));
@@ -6534,6 +6613,7 @@ function renderScad(){
   if(scadFiltro==='pausa') vis=vis.filter(x=>x.st.stato==='pausa');
   if(scadFiltro==='disdetta') vis=vis.filter(x=>x.sd&&x.sd.stato==='ora');
   if(!arr.length){ list.innerHTML=`<div class="scad-empty">Nessuna scadenza registrata.<br>Aggiungi bollo, assicurazioni, bollette, rate, tasse fisse o il 730 con “+ Aggiungi”.</div>`; return; }
+  if(window.matchMedia('(max-width:720px)').matches){ renderScadMobile(list,arr); return; }
   if(!vis.length && scadFiltro==='pausa'){ list.innerHTML=`<div class="scad-empty">Nessuna scadenza in pausa.<br>Metti in pausa ciò che possiedi ma non è attivo (es. moto ferma) per tenerlo sott’occhio senza solleciti.</div>`; return; }
   if(!vis.length && scadFiltro==='disdetta'){ list.innerHTML=`<div class="scad-empty">Nessuna disdetta da mandare adesso.<br>Qui compaiono le scadenze il cui termine per disdire cade entro ${DISD_GRACE} giorni.</div>`; return; }
   if(!vis.length){ list.innerHTML=`<div class="scad-empty">Tutto in regola: nessuna scadenza da pagare al momento. 🎉</div>`; return; }
