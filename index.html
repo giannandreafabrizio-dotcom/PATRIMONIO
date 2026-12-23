@@ -1110,7 +1110,7 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
     <div><h2>Uscite</h2><p>Dove vanno i soldi, come si muove ogni categoria, e quanto resta</p></div>
   </div>
   <div class="filters" id="us-filters">
-    <select id="us-anno" onchange="renderUscite()"></select>
+    <select id="us-anno" onchange="usAnnoSel=this.value;renderUscite()"></select>
   </div>
   <div class="ent-chips" id="us-chips"></div>
   <div class="ent-hero"><span class="ent-hero-v" id="us-tot">—</span><span class="ent-hero-s" id="us-sub"></span></div>
@@ -1123,9 +1123,11 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
       </div>
     </div>
     <div class="card">
-      <div class="card-hd"><h3>Uscite per mese</h3></div>
+      <div class="card-hd"><h3 id="us-mese-t">Uscite per mese</h3></div>
       <div class="card-bd">
         <div class="hscroll" id="wrapUsMese" style="height:240px"><div class="hscroll-in"><canvas id="cUsMese"></canvas></div></div>
+        <div id="us-media" style="font-size:.7rem;color:var(--text3);margin-top:.5rem"></div>
+        <div id="us-dett"></div>
       </div>
     </div>
   </div>
@@ -2178,6 +2180,7 @@ let andGridAll=false;     // true = griglia asset estesa a tutti
 let eViagSt=null, vsVoci=[], vgStIds=[];   // modale viaggio storico
 let eEntSt=null, esMesi=[], entFonte='full';   // archivio entrate: 'full' = quaderno + app
 let usCat='', usAnno='', usCatOpts=[], usGridAll=false;   // filtri della pagina Uscite
+let usAnnoSel=null, usPunto=null;   // anno scelto a mano (null = in corso) e barra toccata ('AAAA-MM' o 'AAAA')
 
 // ── HELPER MESI ──
 const MESI_IT=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
@@ -3620,9 +3623,10 @@ function renderUscite(){
     `<button type="button" class="mv-chip${c===usCat?' sel':''}" onclick="setUsCat(${i})">${c?esc(c):'Tutte le uscite'}</button>`).join('');
 
   const anni=anniUscite();
-  const sel=document.getElementById('us-anno'); const pv=sel.value;
+  const sel=document.getElementById('us-anno');
+  const pv=usAnnoSel!==null?usAnnoSel:today().slice(0,4);
   sel.innerHTML='<option value="">Tutti gli anni</option>'+anni.map(a=>`<option value="${a}"${a===pv?' selected':''}>${a}</option>`).join('');
-  if(!anni.includes(pv)) sel.value='';
+  sel.value=anni.includes(pv)?pv:'';
   usAnno=sel.value;
   sel.parentElement.style.display=anni.length>1?'':'none';
 
@@ -3658,19 +3662,61 @@ function renderUsCum(perAnno,anni){
     ? 'Una linea per anno: alla stessa altezza di mese, la più bassa è l\'anno in cui hai speso meno.'
     : 'Con un solo anno di dati c\'è una linea sola. Diventa un confronto quando arriva il prossimo anno.';
 }
+// Barre che stanno nello schermo, cifre già scritte; toccandone una si vede dove sono andati i soldi.
 function renderUsMese(perAnno,mostrati){
-  let labels,dati;
-  if(usAnno){ labels=MESI_IT; dati=perAnno[usAnno]; }
-  else { const a=[...mostrati].sort(); labels=a; dati=a.map(y=>perAnno[y].reduce((x,v)=>x+v,0)); }
-  destroyC('cUsMese'); sizeScroll('wrapUsMese',labels.length,labels.length>8?62:0);
+  let labels,dati,chiavi;
+  if(usAnno){ labels=MESI_IT; dati=perAnno[usAnno]; chiavi=MESI_IT.map((_,i)=>usAnno+'-'+String(i+1).padStart(2,'0')); }
+  else { const a=[...mostrati].sort(); labels=a; chiavi=a; dati=a.map(y=>perAnno[y].reduce((x,v)=>x+v,0)); }
+  const pieni=dati.filter(v=>v>0);
+  const media=usAnno&&pieni.length>1?pieni.reduce((t,v)=>t+v,0)/pieni.length:0;
+  // Barra scelta: quella toccata; altrimenti il mese in corso, o l'ultima con spese
+  let k=chiavi.indexOf(usPunto);
+  if(k<0||!(dati[k]>0)){
+    k=chiavi.indexOf(today().slice(0,usAnno?7:4));
+    if(k<0||!(dati[k]>0)) k=dati.reduce((u,v,i)=>v>0?i:u,-1);
+  }
+  const col=coloreVoce(usCat||'Varie / Altro');
+  const tinte=sel=>dati.map((_,i)=>i===sel?col:col+'80');
+  document.getElementById('us-mese-t').textContent=usAnno?'Uscite per mese':'Uscite per anno';
+  document.getElementById('us-media').textContent=media?'Linea tratteggiata = media mensile, '+fEUR(media):'';
+  destroyC('cUsMese'); sizeScroll('wrapUsMese',labels.length,0);
   charts['cUsMese']=new Chart(document.getElementById('cUsMese'),{
     type:'bar',
-    data:{labels,datasets:[{label:'Uscite',data:dati,backgroundColor:coloreVoce(usCat||'Varie / Altro'),
-      hoverBackgroundColor:'#fff',borderRadius:4,maxBarThickness:46}]},
+    data:{labels,datasets:[{label:'Uscite',data:dati,backgroundColor:tinte(k),borderRadius:4,maxBarThickness:46,
+      categoryPercentage:.86,barPercentage:.92}]},
+    plugins:[entEtichette],
     options:{responsive:true,maintainAspectRatio:false,animation:{duration:300},
-      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fEUR(c.parsed.y)}}},
-      scales:{x:{ticks:{color:'#555',font:{size:11},maxRotation:0},grid:{display:false}},
-        y:{beginAtZero:true,ticks:{color:'#555',font:{size:11},callback:v=>fEUR(v)},grid:{color:'#1a1a1a',drawTicks:false},border:{display:false}}}}});
+      layout:{padding:{top:18}},
+      interaction:{mode:'index',intersect:false},
+      onClick:(_e,el,chart)=>{ if(!el.length) return; const i=el[0].index; if(!(dati[i]>0)) return;
+        usPunto=chiavi[i]; chart.data.datasets[0].backgroundColor=tinte(i); chart.update('none'); renderUsDett(chiavi[i]); },
+      plugins:{legend:{display:false},entEtichette:{media},tooltip:{enabled:false}},
+      scales:{x:{ticks:{color:'#8e8e93',font:{size:11},maxRotation:0,autoSkip:false,
+            callback:function(v){ const l=this.getLabelForValue(v); return usAnno&&this.chart.width<520?l.charAt(0):l; }},
+          grid:{display:false}},
+        y:{beginAtZero:true,display:false}}}});
+  renderUsDett(k<0?null:chiavi[k]);
+}
+// Dettaglio della barra scelta: le categorie, oppure le singole spese se una categoria è già filtrata
+function renderUsDett(chiave){
+  const el=document.getElementById('us-dett');
+  if(!chiave){ el.innerHTML=''; return; }
+  const mv=usciteTutte().filter(m=>m.data.startsWith(chiave)&&(!usCat||(m.cat||'—')===usCat));
+  let voci;
+  if(usCat) voci=mv.map(m=>({n:fmtDataBreve(m.data)+' · '+descRiga(m),v:m.importo}))   // descRiga è già sicura per l'HTML
+    .sort((a,b)=>b.v-a.v);
+  else { const t={}; mv.forEach(m=>{ const c=m.cat||'—'; t[c]=(t[c]||0)+m.importo; });
+    voci=Object.entries(t).map(([c,v])=>({n:esc(c),v,c})).sort((a,b)=>b.v-a.v); }
+  const tot=voci.reduce((t,x)=>t+x.v,0), max=Math.max(1,...voci.map(x=>x.v));
+  const nome=chiave.length===7?MESI_IT[+chiave.slice(5,7)-1]+' '+chiave.slice(0,4):chiave;
+  const riga=x=>`<div style="margin-bottom:.55rem">
+      <div style="display:flex;justify-content:space-between;gap:.8rem"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.n}</span><span style="white-space:nowrap">${fEUR(x.v)}</span></div>
+      <div style="height:5px;border-radius:3px;margin-top:3px;width:${Math.max(0,x.v/max*100)}%;background:${coloreVoce(x.c||usCat)}"></div></div>`;
+  const resto=voci.slice(6);
+  el.innerHTML=`<div style="border-top:1px solid var(--border);margin-top:.9rem;padding-top:.8rem;font-size:.78rem">
+    <div style="font-weight:600;margin-bottom:.7rem">${nome}: ${fEUR(tot)}</div>${voci.slice(0,6).map(riga).join('')}`
+    +(resto.length?`<details><summary style="color:var(--text2);cursor:pointer;margin-bottom:.55rem">+ altre ${resto.length} · ${fEUR(resto.reduce((t,x)=>t+x.v,0))}</summary>${resto.map(riga).join('')}</details>`:'')
+    +`</div>`;
 }
 // Griglia: ogni categoria con la sua scala, come per gli asset in Andamento.
 // La freccia accanto al numero evita che la direzione sia affidata al solo colore.
@@ -4149,9 +4195,37 @@ function meseVicino(m,passo){
   const d=new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7)-1+passo,1));
   return d.toISOString().slice(0,7);
 }
+// Cambio mese con lo swipe (dito su iPhone, due dita sul trackpad).
+function cambiaEntCalMese(passo){
+  const b=document.querySelector(`#ent-cal button[data-p="${passo}"]`);
+  if(b && !b.disabled) b.click();
+}
+function attivaSwipeEntCal(el){
+  if(el.dataset.swipe) return;
+  el.dataset.swipe='1';
+  el.style.touchAction='pan-y'; el.style.overscrollBehaviorX='contain';
+  let x0=null,y0=0;
+  el.addEventListener('touchstart',e=>{ x0=e.touches.length===1?e.touches[0].clientX:null; if(x0!==null) y0=e.touches[0].clientY; },{passive:true});
+  el.addEventListener('touchend',e=>{
+    if(x0===null) return;
+    const dx=e.changedTouches[0].clientX-x0, dy=e.changedTouches[0].clientY-y0; x0=null;
+    if(Math.abs(dx)>45 && Math.abs(dx)>1.5*Math.abs(dy)) cambiaEntCalMese(dx<0?1:-1);
+  },{passive:true});
+  // Trackpad: un gesto = un mese, anche se l'inerzia continua a mandare eventi
+  let somma=0, fatto=false, fine=null;
+  el.addEventListener('wheel',e=>{
+    if(Math.abs(e.deltaX)<=Math.abs(e.deltaY)) return;
+    e.preventDefault();                     // evita anche il "torna indietro" di Safari
+    clearTimeout(fine); fine=setTimeout(()=>{ somma=0; fatto=false; },180);
+    if(fatto) return;
+    somma+=e.deltaX;
+    if(Math.abs(somma)>40){ fatto=true; cambiaEntCalMese(somma>0?1:-1); }
+  },{passive:false});
+}
 function renderEntCal(mv){
   const el=document.getElementById('ent-cal');
   if(!el) return;
+  attivaSwipeEntCal(el);
   const byday={};
   mv.forEach(m=>{ byday[m.data]=(byday[m.data]||0)+m.importo; });
   const date=Object.keys(byday).sort();
@@ -4182,7 +4256,7 @@ function renderEntCal(mv){
       <div style="font-size:.66rem">${g}</div><div style="font-size:.7rem;font-weight:600;white-space:nowrap">${v?breve(v):''}</div></div>`;
   }
   const freccia=(passo,segno,nome)=>{ const m=meseVicino(mese,passo), ok=m>=primo&&m<=ultimo;
-    return `<button type="button" aria-label="${nome}" ${ok?`onclick="setEntCalMese('${m}')"`:'disabled'} style="width:40px;height:36px;border:none;background:none;color:var(--text2);font-size:1.4rem;cursor:pointer;opacity:${ok?1:.25}">${segno}</button>`; };
+    return `<button type="button" data-p="${passo}" aria-label="${nome}" ${ok?`onclick="setEntCalMese('${m}')"`:'disabled'} style="width:40px;height:36px;border:none;background:none;color:var(--text2);font-size:1.4rem;cursor:pointer;opacity:${ok?1:.25}">${segno}</button>`; };
   el.innerHTML=`<div style="max-width:420px;margin:0 auto">
     <div style="display:flex;align-items:center;justify-content:space-between">${freccia(-1,'‹','Mese precedente')}
       <b style="font-size:.95rem">${MESI_IT[mm-1]} ${anno}</b>${freccia(1,'›','Mese successivo')}</div>
