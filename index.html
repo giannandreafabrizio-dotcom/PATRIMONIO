@@ -240,6 +240,15 @@ tbody tr:hover td{background:var(--s2);}
 .dp-n span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .dp-n small{display:block;font-size:.68rem;color:var(--text2);}
 .dp-riga b{white-space:nowrap;}
+.dc-tot{font-size:1.4rem;font-weight:600;margin-bottom:8px;}
+.dc-r{padding:7px 0;border-top:1px solid rgba(255,255,255,.07);}
+.dc-t{display:flex;justify-content:space-between;gap:10px;font-size:.82rem;color:#d1d1d6;}
+.dc-t>span:last-child{white-space:nowrap;}
+.dc-t b{color:#fff;}
+.dc-t i{font-style:normal;color:#8e8e93;display:inline-block;min-width:34px;text-align:right;}
+.dc-b{height:4px;margin-top:5px;border-radius:2px;background:rgba(255,255,255,.06);}
+.dc-b div{height:4px;border-radius:2px;}
+.dc-vuoto{color:#8e8e93;font-size:.8rem;text-align:center;padding:1rem 0;}
 .gcard-hd{padding:.9rem 1.1rem 0;font-size:.8rem;color:#8e8e93;font-weight:500;}
 
 /* ══ Dashboard in una schermata (04/08/2026) ══
@@ -2429,12 +2438,24 @@ function paneCat(p,mk){
   const{mm}=monthAgg(mk);
   const cd={};mm.filter(m=>m.tipo==='uscita').forEach(m=>{cd[m.cat]=(cd[m.cat]||0)+m.importo;});
   const ce=Object.entries(cd).sort((a,b)=>b[1]-a[1]);
+  // Su iPhone elenco leggibile (prime 5 + altre); sul Mac resta il grafico (23/12/2026)
+  if(window.matchMedia('(max-width:720px)').matches){ p.innerHTML='<div class="msw-lbl">'+monthLabelIt(mk)+'</div>'+elencoCat(ce); return; }
   p.innerHTML='<div class="msw-lbl">'+monthLabelIt(mk)+'</div><div class="chart-wrap"><canvas></canvas></div>';
   p._chart=new Chart(p.querySelector('canvas'),{type:'bar',
     data:{labels:ce.map(c=>c[0]),datasets:[{data:ce.map(c=>c[1]),backgroundColor:'rgba(96,165,250,.15)',borderColor:'#60a5fa',borderWidth:1.5,borderRadius:4,barPercentage:.5,categoryPercentage:.65}]},
     options:{indexAxis:'y',maintainAspectRatio:false,animation:{duration:260},plugins:{legend:{display:false}},
       scales:{x:{ticks:{color:'#555',font:{size:12},callback:v=>fEUR(v)},grid:{color:'#1a1a1a'}},
         y:{ticks:{color:'#a0a0a0',font:{size:12}},grid:{display:false}}}}});
+}
+
+function elencoCat(ce){
+  if(!ce.length) return '<div class="dc-vuoto">Nessuna spesa in questo mese</div>';
+  const tot=ce.reduce((s,c)=>s+c[1],0);
+  const righe=ce.slice(0,5).map(c=>[c[0],c[1],coloreVoce(c[0])]), resto=ce.slice(5);
+  if(resto.length) righe.push([resto.length===1?"Un'altra categoria":'Altre '+resto.length+' categorie',resto.reduce((s,c)=>s+c[1],0),'#636366']);
+  const max=Math.max(...righe.map(r=>r[1]));
+  return '<div class="dc-tot">'+fEUR(tot)+'</div>'+righe.map(r=>
+    `<div class="dc-r"><div class="dc-t"><span>${esc(r[0])}</span><span><b>${fEUR(r[1])}</b> <i>${Math.round(r[1]/tot*100)}%</i></span></div><div class="dc-b"><div style="width:${r[1]/max*100}%;background:${r[2]}"></div></div></div>`).join('');
 }
 
 function initSwipers(){
