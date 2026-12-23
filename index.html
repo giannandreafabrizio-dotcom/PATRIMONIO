@@ -1140,10 +1140,10 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
     </div>
   </div>
   <div class="card">
-    <div class="card-hd"><h3>Quanto resta ogni mese</h3></div>
+    <div class="card-hd"><h3>Quanto hai messo da parte</h3></div>
     <div class="card-bd">
-      <p style="font-size:.72rem;color:var(--text3);margin:0 0 .8rem;line-height:1.5">Entrate meno uscite, mese per mese. Verde = hai messo da parte, rosso = hai speso più di quanto è entrato. Conta tutti i movimenti registrati, non risente del filtro per categoria e non usa l'archivio storico.</p>
-      <div class="hscroll" id="wrapUsRisp" style="height:230px"><div class="hscroll-in"><canvas id="cUsRisp"></canvas></div></div>
+      <p style="font-size:.72rem;color:var(--text3);margin:0 0 .8rem;line-height:1.5">Entrate meno uscite. Verde = hai messo da parte, rosso = hai speso più di quanto è entrato. Conta tutti i movimenti registrati, non risente del filtro per categoria e non usa l'archivio storico.</p>
+      <div id="us-risp"></div>
     </div>
   </div>
 </div>
@@ -3776,22 +3776,41 @@ function renderUsGrid(anni){
       +(aperto?resto.map(r=>riga(r,US_GRIGIO)).join(''):''):'')
     +`</div>`;
 }
+// Quanto è rimasto (entrate meno uscite): mese per mese nell'anno scelto, oppure
+// un totale per anno. Contano solo gli anni con spese registrate: con le sole
+// entrate il "messo da parte" sarebbe finto.
+let usRispVista='mesi';
+function setUsRispVista(v){ usRispVista=v; renderUsRisp(anniUscite()); }
 function renderUsRisp(anni){
-  const anno=usAnno||(anni[0]||String(new Date().getFullYear()));
-  const r=serieRisparmio(anno);
-  const oggi=today(), fine=(anno===oggi.slice(0,4))?+oggi.slice(5,7)-1:11;
-  const dati=r.net.map((v,i)=>i<=fine?v:null);
-  destroyC('cUsRisp'); sizeScroll('wrapUsRisp',12,0);
-  charts['cUsRisp']=new Chart(document.getElementById('cUsRisp'),{
-    type:'bar',
-    data:{labels:MESI_IT,datasets:[{label:'Risparmio',data:dati,
-      backgroundColor:c=>((c.raw||0)>=0?'#4ade80':'#f87171'),borderRadius:4,maxBarThickness:44}]},
-    options:{responsive:true,maintainAspectRatio:false,animation:{duration:300},
-      plugins:{legend:{display:false},tooltip:{callbacks:{
-        label:c=>[`${(c.parsed.y>=0?'Messo da parte ':'Sotto di ')}${fEUR(Math.abs(c.parsed.y))}`,
-                  `entrate ${fEUR(r.e[c.dataIndex])} · uscite ${fEUR(r.u[c.dataIndex])}`]}}},
-      scales:{x:{ticks:{color:'#555',font:{size:11},maxRotation:0},grid:{display:false}},
-        y:{ticks:{color:'#555',font:{size:11},callback:v=>fEUR(v)},grid:{color:'#1a1a1a',drawTicks:false},border:{display:false}}}}});
+  const el=document.getElementById('us-risp');
+  if(!el) return;
+  if(!anni.length){ el.innerHTML='<div class="ent-empty">Ancora nessuna uscita registrata.</div>'; return; }
+  const oggi=today(), annoCorr=oggi.slice(0,4), ord=[...anni].sort().reverse();
+  const anno=usAnno||(anni.includes(annoCorr)?annoCorr:ord[0]);
+  const inizio=usciteTutte().reduce((m,x)=>!m||x.data<m?x.data:m,'').slice(0,7);
+  const somma=v=>v.reduce((t,x)=>t+x,0);
+  const segno=n=>(n>0?'+':n<0?'−':'')+fEUR(Math.abs(n));
+  const colore=n=>n<0?'var(--red)':'var(--green)';
+  let righe, tit;
+  if(usRispVista==='anni'){
+    righe=ord.map(a=>{ const r=serieRisparmio(a);
+      return {n:a+(a===annoCorr?' (in corso)':'')+(inizio>a+'-01'?' (in parte)':''),v:somma(r.net),e:somma(r.e),u:somma(r.u)}; });
+    tit=ord.length>1?'In tutti gli anni':'Nel '+ord[0];
+  } else {
+    const r=serieRisparmio(anno);
+    righe=r.net.map((v,i)=>({n:MESI_IT[i],v,e:r.e[i],u:r.u[i],k:anno+'-'+String(i+1).padStart(2,'0')}))
+      .filter(x=>(x.e||x.u)&&x.k<=oggi.slice(0,7));
+    tit='Nel '+anno;
+  }
+  const tot=somma(righe.map(x=>x.v)), max=Math.max(1,...righe.map(x=>Math.abs(x.v)));
+  const barra=x=>`<span style="display:block;height:10px;border-radius:5px;width:${Math.abs(x.v)/max*100}%;background:${colore(x.v)}"></span>`;
+  const btn=(v,l)=>`<button type="button" class="mv-chip${usRispVista===v?' sel':''}" aria-pressed="${usRispVista===v}" onclick="setUsRispVista('${v}')">${l}</button>`;
+  el.innerHTML=`<div style="display:flex;gap:.4rem;margin-bottom:.8rem">${btn('mesi','Mesi')}${btn('anni','Anni')}</div>
+    <div style="font-size:.75rem;color:var(--text2)">${tit}</div>
+    <div style="font-size:1.5rem;font-weight:700;color:${colore(tot)};margin-bottom:.6rem">${segno(tot)}</div>`
+    +righe.map(x=>usRispVista==='anni'
+      ? `<div class="ur-anno" style="margin-bottom:.8rem"><div style="display:flex;justify-content:space-between;font-size:.82rem;margin-bottom:.25rem"><span>${x.n}</span><b>${segno(x.v)}</b></div>${barra(x)}<div style="font-size:.68rem;color:var(--text3);margin-top:.25rem">entrate ${fEUR(x.e)} · uscite ${fEUR(x.u)}</div></div>`
+      : `<div class="ur-mese" style="display:grid;grid-template-columns:2.2rem minmax(0,1fr) 5.2rem;gap:.6rem;align-items:center;padding:.3rem 0;font-size:.8rem"><span>${x.n.slice(0,3)}</span><span>${barra(x)}</span><span style="text-align:right;white-space:nowrap">${segno(x.v)}</span></div>`).join('');
 }
 
 // ══ ENTRATE ══
