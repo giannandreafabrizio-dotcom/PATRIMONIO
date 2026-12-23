@@ -249,6 +249,16 @@ tbody tr:hover td{background:var(--s2);}
 .dc-b{height:4px;margin-top:5px;border-radius:2px;background:rgba(255,255,255,.06);}
 .dc-b div{height:4px;border-radius:2px;}
 .dc-vuoto{color:#8e8e93;font-size:.8rem;text-align:center;padding:1rem 0;}
+.st-leg{display:flex;gap:14px;font-size:.72rem;color:#8e8e93;margin-bottom:12px;}
+.st-leg span:last-child{margin-left:auto;}
+.st-mesi{display:flex;height:100%;}
+.st-m{flex:1;text-align:center;}
+.st-s{font-size:.72rem;font-weight:600;margin-bottom:8px;white-space:nowrap;}
+.st-bb{height:130px;display:flex;justify-content:center;align-items:flex-end;gap:4px;}
+.st-bb i{width:16px;box-sizing:border-box;border:1.5px solid;}
+.st-bb i.e{background:rgba(74,222,128,.35);border-color:#4ade80;}
+.st-bb i.u{background:rgba(248,113,113,.35);border-color:#f87171;}
+.st-d{font-size:.66rem;color:#8e8e93;margin-top:6px;white-space:nowrap;}
 .gcard-hd{padding:.9rem 1.1rem 0;font-size:.8rem;color:#8e8e93;font-weight:500;}
 
 /* ══ Dashboard in una schermata (04/08/2026) ══
@@ -5035,7 +5045,40 @@ function renderDash(){
 }
 
 // ── STORICO ULTIMI 6 MESI (entrate / uscite / saldo) ──
+// Storico su iPhone: 6 mesi interi, coppie di barre e quanto resta (23/12/2026)
+function storicoMobile(wrap){
+  destroyC('cHist');
+  const keys=[];
+  const primo=db.movimenti.map(m=>m.data.slice(0,7)).sort()[0];
+  if(primo){
+    let [y,mo]=primo.split('-').map(Number);
+    const ora=monthKeyOffset(0);
+    for(let k=primo;k<=ora;){ keys.push(k); mo++; if(mo>12){mo=1;y++;} k=y+'-'+String(mo).padStart(2,'0'); }
+  }
+  const d=keys.map(k=>({k,...monthAgg(k)}));
+  const max=Math.max(1,...d.map(x=>Math.max(x.ent,x.usc)));
+  let leg=wrap.previousElementSibling;
+  if(!leg){
+    wrap.insertAdjacentHTML('beforebegin','<div class="st-leg"><span><b style="color:#4ade80">■</b> Entrate</span><span><b style="color:#f87171">■</b> Uscite</span><span>sopra: quanto resta</span></div>');
+  }
+  wrap.style.height='auto';
+  const inner=wrap.firstElementChild;
+  inner.style.width=Math.max(100,d.length/6*100)+'%';
+  inner.innerHTML='<div class="st-mesi">'+d.map(x=>{
+    const s=Math.round(x.saldo);
+    return `<div class="st-m"><div class="st-s" style="color:${s>=0?'#30d158':'#ff453a'}">${s>=0?'+':'−'}${Math.abs(s).toLocaleString('it-IT')}</div><div class="st-bb"><i class="e" style="height:${x.ent/max*100}%"></i><i class="u" style="height:${x.usc/max*100}%"></i></div><div class="st-d">${monthLabelIt(x.k).replace(/ 20/,' ')}</div></div>`;
+  }).join('')+'</div>';
+  scrollToNow(wrap.id);
+}
+
 function renderHist(){
+  const wrap=document.getElementById('wrapHist');
+  if(wrap && window.matchMedia('(max-width:720px)').matches){ storicoMobile(wrap); return; }
+  if(wrap && !document.getElementById('cHist')){   // finestra tornata larga
+    if(wrap.previousElementSibling) wrap.previousElementSibling.remove();
+    wrap.style.height='230px';
+    wrap.firstElementChild.innerHTML='<canvas id="cHist"></canvas>';
+  }
   destroyC('cHist');
   const cvs=document.getElementById('cHist');
   if(!cvs) return;
