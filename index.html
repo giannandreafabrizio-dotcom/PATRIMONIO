@@ -894,6 +894,7 @@ html.locked body>*:not(#lock){opacity:0!important;pointer-events:none!important;
 .lk-rec{display:none;width:100%;flex-direction:column;gap:.6rem;}
 .lk-rec.on{display:flex;}
 .lk-rec input{width:100%;background:var(--s2);border:1px solid var(--border2);border-radius:10px;color:var(--text);padding:.75rem;outline:none;}
+@media(max-width:720px){.solo-mac{display:none;}}
 </style>
 <script>
 // Prima di disegnare qualunque cosa: se il blocco è attivo la pagina nasce coperta.
@@ -1234,7 +1235,7 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
     <div class="card">
       <div class="card-hd"><h3>Variazione mensile del patrimonio</h3></div>
       <div class="card-bd">
-        <p style="font-size:.72rem;color:var(--text3);margin:0 0 .8rem;line-height:1.5">Di quanto è salito o sceso il patrimonio totale ogni mese (risparmio + rendimento di mercato insieme). Segue lo stesso periodo selezionato a fianco.</p>
+        <p style="font-size:.72rem;color:var(--text3);margin:0 0 .8rem;line-height:1.5">Di quanto è salito o sceso il patrimonio totale ogni mese (risparmio + rendimento di mercato insieme). <span class="solo-mac">Segue lo stesso periodo selezionato a fianco.</span></p>
         <div class="hscroll" id="wrapDelta" style="height:300px"><div class="hscroll-in"><canvas id="cDelta"></canvas></div></div><div class="hscroll-hint">scorri per navigare la storia completa</div>
       </div>
     </div>
@@ -5274,7 +5275,8 @@ function renderDelta(){
   // Parte dal primo mese con copertura completa: prima i totali sono parziali
   // e produrrebbero una variazione fittizia enorme al primo mese "pieno".
   const cov=coverageStart();
-  const first=(cov||db.snapshots.reduce((m,s)=>s.date<m?s.date:m,db.snapshots[0].date)).slice(0,7);
+  // iPhone: base fissa maggio 2026, prima barra giugno (aprile ha valori non affidabili)
+  const first=mobile?'2026-05':(cov||db.snapshots.reduce((m,s)=>s.date<m?s.date:m,db.snapshots[0].date)).slice(0,7);
   const now=new Date();
   const cur=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
   const months=[];
@@ -5288,7 +5290,7 @@ function renderDelta(){
   let labels=[], deltas=[];
   for(let i=1;i<months.length;i++){ labels.push(monthLabelIt(months[i])); deltas.push(totByMonth[i]-totByMonth[i-1]); }
   // Stessa finestra del selettore periodo (period in mesi, 0 = tutto)
-  if(period && labels.length>period){ labels=labels.slice(-period); deltas=deltas.slice(-period); }
+  if(!mobile && period && labels.length>period){ labels=labels.slice(-period); deltas=deltas.slice(-period); }
   if(mobile){ variazioneMobile(wrap,labels,deltas); return; }
   const bg=deltas.map(d=>d>=0?'rgba(74,222,128,.35)':'rgba(248,113,113,.35)');
   const bd=deltas.map(d=>d>=0?'#4ade80':'#f87171');
