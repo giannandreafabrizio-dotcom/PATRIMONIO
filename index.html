@@ -538,16 +538,17 @@ tbody tr:hover td{background:var(--s2);}
 .ah td{text-align:center;border-radius:3px;padding:4px 3px;color:#fff;font-variant-numeric:tabular-nums;min-width:30px;}
 .ah-lg{display:flex;align-items:center;gap:.35rem;justify-content:flex-end;font-size:.68rem;color:var(--text3);margin-top:.6rem;}
 .ah-lg i{width:11px;height:11px;border-radius:3px;display:inline-block;}
-.us-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:.65rem;}
-.us-card{background:var(--s2);border:1px solid var(--border);border-radius:11px;padding:.55rem .7rem;cursor:pointer;transition:border-color .12s;}
-.us-card:hover{border-color:var(--border2);}
-.us-card.sel{border-color:#fff;}
-.us-hd{display:flex;justify-content:space-between;gap:.4rem;align-items:baseline;}
-.us-n{font-size:.73rem;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:.35rem;}
-.us-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
-.us-v{font-size:.78rem;font-weight:600;white-space:nowrap;}
-.us-card svg{width:100%;height:32px;display:block;margin:.3rem 0 .15rem;}
-.us-sub{font-size:.68rem;color:var(--text3);}
+.ut-anello{width:190px;height:190px;border-radius:50%;margin:.3rem auto 1rem;position:relative;}
+.ut-centro{position:absolute;inset:36px;border-radius:50%;background:var(--s1);display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.ut-centro b{font-size:1.15rem;}
+.ut-centro span{font-size:.68rem;color:var(--text3);}
+.ut-riga{display:grid;grid-template-columns:10px minmax(0,1fr) auto 2.6rem;gap:.6rem;align-items:center;width:100%;padding:.6rem .3rem;background:none;border:0;border-top:1px solid var(--border);color:var(--text);font-family:inherit;font-size:.82rem;text-align:left;cursor:pointer;}
+.ut-riga.sel{background:var(--s2);}
+.ut-riga i{width:10px;height:10px;border-radius:50%;}
+.ut-riga .ut-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ut-riga .ut-v{font-weight:600;white-space:nowrap;text-align:right;}
+.ut-riga .ut-p{color:var(--text3);text-align:right;white-space:nowrap;}
+.ut-lista{max-width:420px;margin:0 auto;}
 /* ── VIAGGI ── */
 .es-seg{display:flex;gap:0;background:var(--s2);border:1px solid var(--border);border-radius:11px;padding:3px;margin-bottom:1rem;width:fit-content;}
 .es-seg button{padding:.38rem .8rem;border-radius:8px;border:none;background:none;color:var(--text2);font-family:'Inter',sans-serif;font-size:.77rem;cursor:pointer;white-space:nowrap;}
@@ -1132,9 +1133,9 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
     </div>
   </div>
   <div class="card">
-    <div class="card-hd"><h3>Come si muove ogni categoria</h3></div>
+    <div class="card-hd"><h3 id="us-torta-t">Dove vanno i soldi</h3></div>
     <div class="card-bd">
-      <p style="font-size:.72rem;color:var(--text3);margin:0 0 .8rem;line-height:1.5">Un mini-grafico per categoria, ognuno con la propria scala. Clicca una card per filtrare tutto il resto su quella categoria.</p>
+      <p style="font-size:.72rem;color:var(--text3);margin:0 0 .8rem;line-height:1.5">Quanto pesa ogni categoria sul totale. Tocca una voce per filtrare la pagina; toccala di nuovo per tornare a tutte.</p>
       <div id="us-grid"></div>
     </div>
   </div>
@@ -3744,54 +3745,36 @@ function renderUsDett(chiave){
     +(resto.length?`<details><summary style="color:var(--text2);cursor:pointer;margin-bottom:.55rem">+ altre ${resto.length} · ${fEUR(resto.reduce((t,x)=>t+x.v,0))}</summary>${resto.map(riga).join('')}</details>`:'')
     +`</div>`;
 }
-// Griglia: ogni categoria con la sua scala, come per gli asset in Andamento.
-// La freccia accanto al numero evita che la direzione sia affidata al solo colore.
-const US_LIMITE=12;
+// Torta: il peso di ogni categoria sul totale del periodo. Le prime sei con il
+// loro colore, le altre in un'unica fetta grigia che si apre nell'elenco.
+const US_PRIME=6, US_GRIGIO='#6e6e73';
 function renderUsGrid(anni){
   const el=document.getElementById('us-grid');
   if(!el) return;
   const y=usAnno?[usAnno]:anni;
-  const anniOrd=[...y].sort();
-  let righe=usciteCategorie().map(c=>{
-    const v=[].concat(...anniOrd.map(a=>serieUscite(c,a)));
-    return {c,v,tot:v.reduce((s,x)=>s+x,0)};
-  }).filter(r=>r.tot>0).sort((a,b)=>b.tot-a.tot);
-  // Il periodo si restringe ai mesi in cui l'app ha davvero dei dati, tagliando i
-  // vuoti sia in coda sia in testa. Sul solo anno solare il confronto fra le due
-  // metà era doppiamente falso: con quattro mesi ancora da vivere quasi tutte le
-  // categorie dicevano "-100%", e includendo gennaio-marzo (vuoti, l'app parte da
-  // aprile) dicevano invece "+4000%". Nessuno dei due numeri significava niente.
-  let primo=99,ultimo=-1;
-  righe.forEach(r=>r.v.forEach((x,i)=>{ if(x>0){ if(i<primo)primo=i; if(i>ultimo)ultimo=i; } }));
-  if(ultimo>=0) righe=righe.map(r=>({...r,v:r.v.slice(primo,ultimo+1)}));
+  document.getElementById('us-torta-t').textContent='Dove vanno i soldi'+(usAnno?' · '+usAnno:'');
+  const righe=usciteCategorie().map(c=>({c,tot:y.reduce((t,a)=>t+serieUscite(c,a).reduce((s,x)=>s+x,0),0)}))
+    .filter(r=>r.tot>0).sort((a,b)=>b.tot-a.tot);
+  const tot=righe.reduce((s,r)=>s+r.tot,0);
   if(!righe.length){ el.innerHTML='<div class="ent-empty">Nessuna uscita nel periodo selezionato.</div>'; return; }
-  const mostra=usGridAll?righe:righe.slice(0,US_LIMITE);
-  el.innerHTML='<div class="us-grid">'+mostra.map(r=>{
-    const col=coloreVoce(r.c);
-    const sp=sparkPath(r.v,160,32);
-    // metà periodo contro metà periodo: dice se la categoria sta salendo o calando.
-    // Sotto i 4 mesi il confronto non significa niente e non si mostra.
-    let trend='';
-    if(r.v.length>=4){
-      // medie e non somme: con un periodo di lunghezza dispari le due metà hanno un
-      // numero diverso di mesi, e una categoria costante risulterebbe in crescita.
-      const h=Math.floor(r.v.length/2);
-      const a=r.v.slice(0,h).reduce((s,x)=>s+x,0)/h, b=r.v.slice(h).reduce((s,x)=>s+x,0)/(r.v.length-h);
-      if(a===0&&b>0) trend='▲ tutto nella seconda metà';
-      else if(b===0&&a>0) trend='▼ ferma da metà periodo';
-      else if(a>0){
-        const d=(b-a)/a*100;
-        trend=Math.abs(d)<5?'≈ stabile':(d>0?`▲ in crescita del ${d.toFixed(0)}%`:`▼ in calo del ${Math.abs(d).toFixed(0)}%`);
-      }
-    }
-    const i=usCatOpts.indexOf(r.c);
-    return `<div class="us-card${r.c===usCat?' sel':''}" onclick="setUsCat(${i})" title="${esc(r.c)} — ${fEUR(r.tot)} nel periodo">
-      <div class="us-hd"><span class="us-n"><span class="us-dot" style="background:${col}"></span>${esc(r.c)}</span><span class="us-v">${fEUR(r.tot)}</span></div>
-      <svg viewBox="0 0 160 32" preserveAspectRatio="none"><path d="${sp.d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
-      ${trend?`<div class="us-sub">${trend}</div>`:''}
-    </div>`;
-  }).join('')+'</div>'
-  +(righe.length>US_LIMITE?`<button class="ag-more" onclick="toggleUsGrid()">${usGridAll?'Mostra solo le prime '+US_LIMITE:'Mostra tutte e '+righe.length}</button>`:'');
+  // Una sola voce in più non merita un gruppo a parte: la si mostra direttamente
+  const n=righe.length>US_PRIME+1?US_PRIME:righe.length;
+  const prime=righe.slice(0,n), resto=righe.slice(n);
+  const col=coloriVoci(prime.map(r=>r.c));
+  const totResto=resto.reduce((s,r)=>s+r.tot,0);
+  let da=0;
+  const fette=prime.map((r,i)=>({v:r.tot,c:col[i]})).concat(resto.length?[{v:totResto,c:US_GRIGIO}]:[])
+    .map(f=>{ const a=da/tot*100; da+=f.v; return `${f.c} ${a.toFixed(2)}% ${(da/tot*100).toFixed(2)}%`; });
+  const perc=v=>{ const p=v/tot*100; return p<1?'<1%':Math.round(p)+'%'; };
+  const riga=(r,c)=>`<button type="button" class="ut-riga${r.c===usCat?' sel':''}" aria-pressed="${r.c===usCat}" onclick="setUsCat(${r.c===usCat?0:usCatOpts.indexOf(r.c)})">
+      <i style="background:${c}"></i><span class="ut-n">${esc(r.c)}</span><span class="ut-v">${fEUR(r.tot)}</span><span class="ut-p">${perc(r.tot)}</span></button>`;
+  const aperto=usGridAll||resto.some(r=>r.c===usCat);
+  el.innerHTML=`<div class="ut-anello" style="background:conic-gradient(${fette.join(',')})"><div class="ut-centro"><b>${fEUR(tot)}</b><span>in tutto</span></div></div>
+    <div class="ut-lista">${prime.map((r,i)=>riga(r,col[i])).join('')}`
+    +(resto.length?`<button type="button" class="ut-riga" aria-expanded="${aperto}" onclick="toggleUsGrid()">
+      <i style="background:${US_GRIGIO}"></i><span class="ut-n">Altre ${resto.length} categorie ${aperto?'▾':'▸'}</span><span class="ut-v">${fEUR(totResto)}</span><span class="ut-p">${perc(totResto)}</span></button>`
+      +(aperto?resto.map(r=>riga(r,US_GRIGIO)).join(''):''):'')
+    +`</div>`;
 }
 function renderUsRisp(anni){
   const anno=usAnno||(anni[0]||String(new Date().getFullYear()));
