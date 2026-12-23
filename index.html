@@ -189,6 +189,23 @@ tbody tr:hover td{background:var(--s2);}
 .pie-legend span{font-size:.78rem;color:#d1d1d6;display:flex;align-items:center;gap:7px;}
 .pie-legend .pct{color:#8e8e93;margin-left:3px;}
 .pie-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.pie-legend .mk-eur,.pie-legend .mk-x{display:none;}
+.pie-legend .mk-d{font-style:normal;font-size:.68rem;margin-left:3px;}
+.pie-legend .mk-d.pos,.pie-legend .mk-d.neg{color:#d1d1d6;}
+/* Allocazione su iPhone: torta al centro, elenco a tutta larghezza (23/12/2026) */
+@media(max-width:720px){
+  #page-dashboard .hero-row>*{width:100%;}
+  .pie-block{flex-direction:column;gap:14px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px;}
+  .pie-wrap{width:160px;height:160px;}
+  .pie-legend{width:100%;gap:0;}
+  .pie-legend .mk{display:grid;grid-template-columns:8px minmax(0,1fr) auto;column-gap:10px;row-gap:2px;padding:8px 0;border-top:1px solid rgba(255,255,255,.07);}
+  .pie-legend .mk-eur{display:block;font-size:.85rem;color:#fff;text-align:right;}
+  .pie-legend .mk .pct{grid-column:2;margin:0;gap:0;font-size:.7rem;}
+  .pie-legend .mk-x{display:inline;font-style:normal;white-space:pre;}
+  .pie-legend .mk-d{grid-column:3;margin:0;font-size:.7rem;text-align:right;}
+  .pie-legend .mk-d.pos{color:#30d158;}
+  .pie-legend .mk-d.neg{color:#ff453a;}
+}
 .month-pill-row{display:flex;justify-content:center;margin-bottom:1.2rem;}
 .month-pill{display:flex;align-items:center;gap:2px;padding:4px;}
 .pill-btn{width:30px;height:30px;border-radius:50%;border:none;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s;}
@@ -4986,9 +5003,10 @@ function renderDash(){
       if(startK!==null && startK!==0){
         const dPct=(grp[k]-startK)/startK*100;
         const cls=dPct>=0?'pos':'neg'; const sign=dPct>=0?'+':'';
-        deltaHtml=`<span class="${cls}" style="font-size:.68rem;margin-left:3px">${sign}${dPct.toFixed(1)}%</span>`;
+        const dal=BASELINE_INIZIO_DATE.slice(5).split('-').reverse().join('/');
+        deltaHtml=`<em class="mk-d ${cls}">${sign}${dPct.toFixed(1)}%<i class="mk-x"> dal ${dal}</i></em>`;
       }
-      return`<span><span class="pie-dot" style="background:${APPLE_TCOLORS[k]||'#8e8e93'}"></span>${TLABELS[k]}<span class="pct">${pct.toFixed(0)}%</span>${deltaHtml}</span>`;
+      return`<span class="mk"><span class="pie-dot" style="background:${APPLE_TCOLORS[k]||'#8e8e93'}"></span>${TLABELS[k]}<b class="mk-eur">${fEUR(grp[k])}</b><span class="pct">${pct.toFixed(0)}%<i class="mk-x"> del totale</i></span>${deltaHtml}</span>`;
     }).join('');
   }
   renderHist();
