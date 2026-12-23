@@ -79,7 +79,7 @@ tbody tr:hover td{background:var(--s2);}
 .overlay.open{display:flex;}
 
 /* ── Modale Movimento — stile "cubettoni" ── */
-#mo-mov .modal{border-radius:24px;}
+#mo-mov .modal,#mo-trasf .modal{border-radius:24px;}
 .mv-seg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1rem;}
 .mv-seg-btn{padding:.85rem;border-radius:16px;border:1.5px solid var(--border);background:var(--s2);color:var(--text2);font-family:'Inter',sans-serif;font-size:.87rem;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .12s;}
 .mv-seg-btn.sel.ent{background:rgba(48,209,88,.15);border-color:var(--green);color:var(--green);}
@@ -107,17 +107,12 @@ tbody tr:hover td{background:var(--s2);}
    132px mostrava una riga di chip mozzata a metà, che sembra un errore di
    render e non dice che c'è dell'altro sotto. Qui scorre la modale, che è una
    sola barra invece di tre. */
-#mo-trasf .mv-chipgrid{max-height:none;overflow:visible;}
-.tr-swap{display:block;margin:-.35rem auto .85rem;padding:.42rem .95rem;border-radius:13px;border:1.5px solid var(--border);background:var(--s2);color:var(--text2);font-family:'Inter',sans-serif;font-size:.75rem;cursor:pointer;transition:all .12s;}
-.tr-swap:hover{border-color:var(--border2);color:var(--text);}
-.tr-prev{background:var(--s2);border:1.5px solid var(--border);border-radius:18px;padding:.9rem 1rem;margin-bottom:.85rem;}
-.tr-prev-t{font-size:.68rem;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.6rem;}
-.tr-prev-row{display:flex;align-items:center;gap:.7rem;}
-.tr-prev-side{flex:1;min-width:0;}
-.tr-prev-nome{font-size:.8rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.tr-prev-val{font-family:'Space Grotesk',sans-serif;font-size:.75rem;color:var(--text3);margin-top:.18rem;}
-.tr-prev-val b{color:var(--text);font-weight:600;}
-.tr-prev-arrow{flex-shrink:0;font-size:1.1rem;color:var(--text3);}
+.tr-swap{background:none;border:none;color:var(--teal);font-family:inherit;font-size:.78rem;cursor:pointer;padding:.5rem 0 .5rem 1rem;margin:-.5rem 0;}
+.nm-g.tr-rapidi button{min-height:48px;font-size:.7rem;padding:.25rem .1rem;}
+.tr-box{border:1px solid var(--border);margin-top:.9rem;}
+.tr-box div{display:flex;justify-content:space-between;gap:.6rem;padding:.55rem .75rem;font-size:.8rem;color:var(--text2);}
+.tr-box div+div{border-top:1px solid var(--border);}
+.tr-box div>span:last-child{color:var(--text3);white-space:nowrap;} .tr-box b{color:var(--text);font-weight:600;}
 .tr-prev-warn{margin-top:.6rem;font-size:.72rem;color:var(--orange);line-height:1.45;}
 @media(max-width:720px){
   .overlay#mo-mov,.overlay#mo-trasf{align-items:flex-end;background:rgba(0,0,0,.55);}
@@ -896,8 +891,8 @@ html.locked body>*:not(#lock){opacity:0!important;pointer-events:none!important;
 .lk-rec input{width:100%;background:var(--s2);border:1px solid var(--border2);border-radius:10px;color:var(--text);padding:.75rem;outline:none;}
 @media(max-width:720px){.solo-mac{display:none;}}
 /* ── NUOVO MOVIMENTO: griglia ordinata, prima le scelte più usate, Salva sempre visibile ── */
-.overlay#mo-mov .modal{display:flex;flex-direction:column;padding:0;overflow:hidden;max-height:92vh;max-height:92dvh;}
-.overlay#mo-mov .modal::before{flex-shrink:0;margin:.6rem auto 0;}
+.overlay#mo-mov .modal,.overlay#mo-trasf .modal{display:flex;flex-direction:column;padding:0;overflow:hidden;max-height:92vh;max-height:92dvh;}
+.overlay#mo-mov .modal::before,.overlay#mo-trasf .modal::before{flex-shrink:0;margin:.6rem auto 0;}
 .nm-hd{display:flex;justify-content:space-between;align-items:center;padding:.8rem 1.1rem .5rem;flex-shrink:0;}
 .modal .nm-hd h3{margin:0;}
 .nm-hd button{background:none;border:none;color:var(--text2);font-size:1.05rem;width:40px;height:40px;margin-right:-.7rem;cursor:pointer;}
@@ -910,7 +905,7 @@ html.locked body>*:not(#lock){opacity:0!important;pointer-events:none!important;
 .nm-seg #nm-t-uscita.on{background:rgba(255,69,58,.18);color:#ff6961;}
 .nm-seg #nm-t-entrata.on{background:rgba(48,209,88,.18);color:#30d158;}
 .nm-imp{position:relative;border-bottom:1px solid var(--border);}
-.nm-imp input#m-imp{width:100%;background:none;border:none;outline:none;color:var(--text);font-family:'Space Grotesk',sans-serif;font-size:2.4rem!important;font-weight:700;text-align:center;padding:.7rem 2.2rem;-moz-appearance:textfield;appearance:textfield;}
+.nm-imp input#m-imp,.nm-imp input#tr-imp{width:100%;background:none;border:none;outline:none;color:var(--text);font-family:'Space Grotesk',sans-serif;font-size:2.4rem!important;font-weight:700;text-align:center;padding:.7rem 2.2rem;-moz-appearance:textfield;appearance:textfield;}
 .nm-imp input::-webkit-inner-spin-button,.nm-imp input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
 .nm-imp input::placeholder{color:var(--text3);}
 .nm-imp span{position:absolute;right:.4rem;top:50%;transform:translateY(-50%);color:var(--text3);font-size:1.5rem;font-weight:600;}
@@ -919,6 +914,7 @@ html.locked body>*:not(#lock){opacity:0!important;pointer-events:none!important;
 .nm-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;}
 .nm-g button{min-height:42px;border:1px solid var(--border);border-radius:0;background:var(--s2);color:var(--text);font-family:inherit;font-size:.78rem;line-height:1.2;padding:.25rem .3rem;cursor:pointer;overflow-wrap:break-word;}
 .nm-g button.on{background:#fff;border-color:#fff;color:#000;font-weight:600;}
+.nm-g button:disabled{opacity:.3;cursor:not-allowed;}
 .nm-g button.alt{border-style:dashed;color:var(--text2);}
 .nm-g button.c2{grid-column:span 2;} .nm-g button.c3{grid-column:span 3;min-height:36px;}
 .nm-in{width:100%;background:var(--s2);border:1px solid var(--border);border-radius:0;color:var(--text);font-family:inherit;font-size:.85rem;padding:.62rem .75rem;outline:none;color-scheme:dark;}
@@ -1663,30 +1659,35 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
 <!-- MODAL TRASFERIMENTO -->
 <div class="overlay" id="mo-trasf">
   <div class="modal">
-    <h3>⇄ Trasferimento tra conti</h3>
+    <div class="nm-hd"><h3>Trasferimento</h3><button type="button" onclick="closeM('mo-trasf')" aria-label="Chiudi">✕</button></div>
+    <div class="nm-bd" id="tr-bd">
+      <div class="nm-imp"><input type="number" id="tr-imp" placeholder="0" step="0.01" min="0" inputmode="decimal" aria-label="Importo in euro" oninput="updTrasfPreview()"><span>€</span></div>
 
-    <div class="mv-amount"><input type="number" id="tr-imp" placeholder="0 €" step="0.01" min="0" inputmode="decimal" oninput="updTrasfPreview()"></div>
-
-    <div class="fg"><label>📤 Da (conto di origine)</label><div class="mv-chipgrid" id="tr-from-chips"></div></div>
-    <button type="button" class="tr-swap" onclick="invertiTrasf()">⇅ Inverti</button>
-    <div class="fg"><label>📥 A (conto di destinazione)</label><div class="mv-chipgrid" id="tr-to-chips"></div></div>
-
-    <div class="tr-prev" id="tr-preview" style="display:none"></div>
-
-    <div class="fg">
-      <label>Data</label>
-      <div class="mv-datebtns">
-        <input type="date" id="tr-data" class="mv-datein">
-        <button type="button" class="mv-today" id="tr-today-btn" onclick="setTrasfOggi()">Oggi</button>
+      <div id="tr-rapidi-box">
+        <div class="nm-l"><span>I più frequenti</span></div>
+        <div class="nm-g tr-rapidi" id="tr-rapidi"></div>
       </div>
-    </div>
 
-    <div class="fg"><label>Descrizione (facoltativa)</label><input id="tr-desc" placeholder="Vuoto = «Trasferimento origine → destinazione»"></div>
+      <div class="nm-l"><span>Da</span></div>
+      <div class="nm-g" id="tr-from-chips"></div>
+      <div class="nm-l"><span>A</span><button type="button" class="tr-swap" onclick="invertiTrasf()">⇅ Inverti</button></div>
+      <div class="nm-g" id="tr-to-chips"></div>
 
-    <div class="mf">
-      <button class="btn btn-g" onclick="closeM('mo-trasf')">Annulla</button>
-      <button class="btn btn-p" onclick="saveTrasf()">Esegui trasferimento</button>
+      <div id="tr-preview" style="display:none"></div>
+
+      <div class="nm-l"><span>Quando</span></div>
+      <div class="nm-g">
+        <button type="button" id="tr-oggi" onclick="setTrasfGiorno(0)">Oggi</button>
+        <button type="button" id="tr-ieri" onclick="setTrasfGiorno(1)">Ieri</button>
+        <button type="button" id="tr-altro" onclick="setTrasfAltroGiorno()">Altro giorno</button>
+      </div>
+      <input type="date" id="tr-data" class="nm-in nm-data" aria-label="Data del trasferimento">
+
+      <div class="nm-l"><span>Se serve</span></div>
+      <div class="nm-g"><button type="button" id="tr-b-nota" onclick="toggleNotaTrasf()"></button></div>
+      <div class="nm-x" id="tr-x-nota"><input class="nm-in" id="tr-desc" placeholder="Scrivi una nota…" oninput="renderNotaTrasf()"></div>
     </div>
+    <div class="nm-ft"><button type="button" id="tr-salva" onclick="saveTrasf()">Trasferisci</button></div>
   </div>
 </div>
 
@@ -3423,80 +3424,106 @@ document.addEventListener('keydown',function(e){
 // Modale portata allo stile "cubettoni" il 22/08/2026: importo grande, conti a
 // chip, data col pulsante Oggi, bottom sheet su iPhone. Era l'ultima modale col
 // design vecchio.
+// Rifatta il 23/12/2026 come «Nuovo movimento»: scorciatoie per gli spostamenti più
+// frequenti, tre conti in vista per lato, Trasferisci sempre visibile.
 // ⚠️ Nessun asset è escluso, e non va escluso: comprare un titolo È un
-// trasferimento liquidità → investimento, quindi un filtro secco renderebbe
-// impossibile l'operazione per cui il trasferimento esiste (§10). Titoli e
-// crypto stanno però dietro "+ Altri N", com'era già per la modale movimento:
-// è un default, non un filtro, e costa un tap. Motivo: con 30 asset la griglia
-// piena occupa mezza schermata per lato e la riga tagliata dal max-height
-// sembra un errore di render.
-let trFrom='', trTo='', trFromAll=false, trToAll=false;
+// trasferimento liquidità → investimento (§10). Titoli e crypto stanno dietro
+// "Altri conti" finché non sono fra i più usati: è un default, non un filtro.
+// ⚠️ Nessun conto è preselezionato: sceglierli resta un gesto dell'utente.
+let trFrom='', trTo='', trFromAll=false, trToAll=false, trAltro=false, trNota=false;
+let trRapidi=[], trOpts={from:[],to:[]};
 function trAssetOrdinati(){
   return [...db.assets.filter(a=>TIPI_PAGAMENTO.includes(a.tipo)),
           ...db.assets.filter(a=>!TIPI_PAGAMENTO.includes(a.tipo))];
 }
+// Coppie origine→destinazione degli ultimi 180 giorni, dalla più frequente.
+// Sei mesi e non tre: i trasferimenti sono molto più rari dei movimenti.
+function coppieTrasf(){
+  const x=new Date(today()+'T12:00:00'); x.setDate(x.getDate()-180);
+  const da=x.toISOString().slice(0,10), n={}, c={};
+  db.movimenti.forEach(m=>{ if(m.tipo==='trasferimento'&&m.trasfId&&m.data>=da) (c[m.trasfId]=c[m.trasfId]||{})[m.trasfDir]=m.assetId; });
+  const ok=id=>db.assets.some(a=>a.id===id);
+  Object.values(c).forEach(p=>{ if(ok(p.out)&&ok(p.in)){ const k=p.out+'|'+p.in; n[k]=(n[k]||0)+1; } });
+  return Object.keys(n).sort((a,b)=>n[b]-n[a]).map(k=>({da:k.split('|')[0],a:k.split('|')[1],n:n[k]}));
+}
 function renderTrasfChips(){
-  [['tr-from-chips',trFrom,'setTrasfFrom',trTo,trFromAll,'mostraTuttiTrasfFrom'],
-   ['tr-to-chips',  trTo,  'setTrasfTo',  trFrom,trToAll,'mostraTuttiTrasfTo']].forEach(function(c){
-    const el=document.getElementById(c[0]); if(!el)return;
-    const sel=db.assets.find(a=>a.id===c[1]);
-    // se il conto selezionato è fuori dalla lista corta (tipico dopo Inverti su
-    // un acquisto di titoli) la griglia si apre già espansa: altrimenti la sua
-    // chip non esisterebbe e sembrerebbe deselezionato
-    const espansa=c[4] || (sel && !TIPI_PAGAMENTO.includes(sel.tipo));
-    const base=espansa?trAssetOrdinati():db.assets.filter(a=>TIPI_PAGAMENTO.includes(a.tipo));
-    const nascosti=db.assets.length-base.length;
-    el.innerHTML=base.map(function(a){
-      // l'asset già scelto dall'altra parte si disattiva: l'errore si vede prima
-      // di commetterlo, invece di scoprirlo dall'alert al salvataggio
-      const off=a.id===c[3];
-      return `<button type="button" class="mv-chip${a.id===c[1]?' sel':''}${off?' off':''}"${off?' disabled':''} onclick="${c[2]}('${a.id}')">${esc(a.nome)}</button>`;
-    }).join('')
-    +(nascosti>0?`<button type="button" class="mv-chip viag-add" onclick="${c[5]}()">+ Altri ${nascosti}</button>`:'');
+  const coppie=coppieTrasf(), nome=id=>(db.assets.find(a=>a.id===id)||{}).nome||'';
+  trRapidi=coppie.slice(0,3);
+  document.getElementById('tr-rapidi-box').style.display=trRapidi.length?'':'none';
+  const corto=id=>esc(nome(id).replace(/\s*\(.*\)$/,''));
+  document.getElementById('tr-rapidi').innerHTML=trRapidi.map((c,i)=>
+    `<button type="button" class="${c.da===trFrom&&c.a===trTo?'on':''}" onclick="setTrasfRapido(${i})">${corto(c.da)}<br>→ ${corto(c.a)}</button>`).join('');
+  [['from','da',trFrom,trTo,trFromAll],['to','a',trTo,trFrom,trToAll]].forEach(([lato,campo,scelto,opposto,aperto])=>{
+    const n={}; coppie.forEach(c=>n[c[campo]]=(n[c[campo]]||0)+c.n);
+    const tutti=trAssetOrdinati(), mov=piuUsati('assetId');
+    // a parità, prima i conti che usi di più nei movimenti
+    const pos=a=>{const i=mov.indexOf(a.id);return i<0?999:i;};
+    const usati=tutti.filter(a=>n[a.id]).sort((a,b)=>n[b.id]-n[a.id]||pos(a)-pos(b));
+    const ord=[...usati,...tutti.filter(a=>!n[a.id]).sort((a,b)=>pos(a)-pos(b))];
+    let mostra=aperto?ord:ord.slice(0,3);
+    // il conto scelto si vede sempre
+    const sel=db.assets.find(a=>a.id===scelto);
+    if(sel&&!mostra.includes(sel)) mostra=[...mostra.slice(0,2),sel];
+    trOpts[lato]=mostra.map(a=>a.id);
+    // l'asset già scelto dall'altra parte si disattiva: l'errore si vede prima di commetterlo
+    document.getElementById('tr-'+lato+'-chips').innerHTML=mostra.map((a,i)=>
+      `<button type="button" class="${a.id===scelto?'on':''}"${a.id===opposto?' disabled':''} onclick="setTrasfIdx('${lato}',${i})">${esc(a.nome)}</button>`).join('')
+      +(ord.length>3?altBtn(mostra.length,aperto?'Mostra meno ▴':'Altri conti ▾',`toggleTrasfTutti('${lato}')`):'');
   });
 }
-function mostraTuttiTrasfFrom(){ trFromAll=true; renderTrasfChips(); }
-function mostraTuttiTrasfTo(){ trToAll=true; renderTrasfChips(); }
-function setTrasfFrom(id){ if(id===trTo)return; trFrom=id; renderTrasfChips(); updTrasfPreview(); }
-function setTrasfTo(id){ if(id===trFrom)return; trTo=id; renderTrasfChips(); updTrasfPreview(); }
+function toggleTrasfTutti(lato){ if(lato==='from') trFromAll=!trFromAll; else trToAll=!trToAll; renderTrasfChips(); }
+function setTrasfIdx(lato,i){ const id=trOpts[lato][i]; if(lato==='from') setTrasfFrom(id); else setTrasfTo(id); }
+function setTrasfRapido(i){ const c=trRapidi[i]; trFrom=c.da; trTo=c.a; trFromAll=trToAll=false; renderTrasfChips(); updTrasfPreview(); }
+function setTrasfFrom(id){ if(id===trTo)return; trFrom=id; trFromAll=false; renderTrasfChips(); updTrasfPreview(); }
+function setTrasfTo(id){ if(id===trFrom)return; trTo=id; trToAll=false; renderTrasfChips(); updTrasfPreview(); }
 function invertiTrasf(){ const t=trFrom; trFrom=trTo; trTo=t; renderTrasfChips(); updTrasfPreview(); }
-function setTrasfOggi(){ document.getElementById('tr-data').value=today(); syncTrasfTodayBtn(); }
-function syncTrasfTodayBtn(){
-  const el=document.getElementById('tr-data'); if(!el)return;
-  const isToday=el.value===today();
-  document.getElementById('tr-today-btn').classList.toggle('sel',isToday);
-  el.classList.toggle('sel',!isToday);
+function setTrasfGiorno(n){ trAltro=false; document.getElementById('tr-data').value=giornoISO(n); syncTrasfGiorno(); }
+function setTrasfAltroGiorno(){
+  trAltro=true; syncTrasfGiorno();
+  try{ document.getElementById('tr-data').showPicker(); }catch(e){}
 }
-document.getElementById('tr-data')?.addEventListener('change',syncTrasfTodayBtn);
+function syncTrasfGiorno(){
+  const el=document.getElementById('tr-data'), oggi=el.value===today(), ieri=el.value===giornoISO(1);
+  const altro=trAltro||(!oggi&&!ieri);
+  document.getElementById('tr-oggi').classList.toggle('on',oggi&&!altro);
+  document.getElementById('tr-ieri').classList.toggle('on',ieri&&!altro);
+  document.getElementById('tr-altro').classList.toggle('on',altro);
+  el.style.display=altro?'':'none';
+}
+document.getElementById('tr-data')?.addEventListener('change',syncTrasfGiorno);
+function renderNotaTrasf(){
+  const piena=!!dimNormalizza(document.getElementById('tr-desc').value), b=document.getElementById('tr-b-nota');
+  document.getElementById('tr-x-nota').classList.toggle('aperto',trNota);
+  b.textContent=(piena?'✓ ':trNota?'− ':'+ ')+'Nota'; b.classList.toggle('on',piena);
+}
+function toggleNotaTrasf(){ trNota=!trNota; renderNotaTrasf(); if(trNota) document.getElementById('tr-desc').focus(); }
 function openTrasf(){
-  trFrom=''; trTo=''; trFromAll=false; trToAll=false;
+  trFrom=''; trTo=''; trFromAll=false; trToAll=false; trAltro=false; trNota=false;
   document.getElementById('tr-data').value=today();
   document.getElementById('tr-desc').value='';
   document.getElementById('tr-imp').value='';
-  document.getElementById('tr-preview').style.display='none';
   renderTrasfChips();
-  syncTrasfTodayBtn();
+  syncTrasfGiorno();
+  renderNotaTrasf();
+  updTrasfPreview();
   document.getElementById('mo-trasf').classList.add('open');
+  document.getElementById('tr-bd').scrollTop=0;
+  if(window.matchMedia('(pointer:fine)').matches) document.getElementById('tr-imp').focus();
 }
 function updTrasfPreview(){
   const imp=parseFloat(document.getElementById('tr-imp').value)||0;
+  const b=document.getElementById('tr-salva');
+  b.classList.toggle('vuoto',!imp||!trFrom||!trTo);
+  b.textContent=imp?`Trasferisci ${imp.toLocaleString('it-IT',{minimumFractionDigits:imp%1?2:0,maximumFractionDigits:2})} €`:'Trasferisci';
   const prev=document.getElementById('tr-preview');
   const from=db.assets.find(a=>a.id===trFrom);
   const to=db.assets.find(a=>a.id===trTo);
   if(!from||!to||!imp){prev.style.display='none';return;}
   const dopo=from.eur-imp;
   prev.style.display='block';
-  prev.innerHTML=`<div class="tr-prev-t">Riepilogo</div>
-    <div class="tr-prev-row">
-      <div class="tr-prev-side">
-        <div class="tr-prev-nome" style="color:var(--red)">📤 ${esc(from.nome)}</div>
-        <div class="tr-prev-val">${fEUR(from.eur)} → <b>${fEUR(dopo)}</b></div>
-      </div>
-      <div class="tr-prev-arrow">→</div>
-      <div class="tr-prev-side">
-        <div class="tr-prev-nome" style="color:var(--green)">📥 ${esc(to.nome)}</div>
-        <div class="tr-prev-val">${fEUR(to.eur)} → <b>${fEUR(to.eur+imp)}</b></div>
-      </div>
+  prev.innerHTML=`<div class="tr-box">
+      <div><span>${esc(from.nome)}</span><span>${fEUR(from.eur)} → <b>${fEUR(dopo)}</b></span></div>
+      <div><span>${esc(to.nome)}</span><span>${fEUR(to.eur)} → <b>${fEUR(to.eur+imp)}</b></span></div>
     </div>`
     // avviso e non blocco: un saldo negativo è quasi sempre un importo sbagliato,
     // ma esistono casi legittimi e non tocca all'app decidere al posto dell'utente
