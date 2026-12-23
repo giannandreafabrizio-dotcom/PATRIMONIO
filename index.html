@@ -396,6 +396,24 @@ tbody tr:hover td{background:var(--s2);}
 .arow-edit-desktop{display:flex;gap:4px;flex-shrink:0;opacity:0;transition:opacity .12s;}
 .arow:hover .arow-edit-desktop{opacity:1;}
 
+/* Asset su iPhone: gruppi compatti, angoli vivi (24/12/2026) */
+@media(max-width:720px){
+  #page-asset .page-hd p,#page-asset .as-nota{display:none;}
+  #page-asset .page-hd>div:last-child{display:grid!important;grid-template-columns:1fr 1fr;width:100%;}
+  #page-asset .page-hd .btn{border-radius:0;min-height:44px;justify-content:center;}
+  #page-asset .grpcard{border-radius:0;padding:.8rem .9rem .5rem;}
+  #page-asset .grp-chip,#page-asset .arow .dot{display:none;}
+  #page-asset .grp-hd{margin-bottom:.2rem;padding-bottom:.65rem;align-items:flex-start;}
+  #page-asset .arow-wrap{border-radius:0;margin-top:0;}
+  #page-asset .arow{min-height:44px;padding:.4rem 0;}
+  #page-asset .arow-name{font-size:.88rem;}
+  #page-asset .arow-val{display:flex;align-items:baseline;gap:.5rem;}
+  #page-asset .arow-pct{width:2.6rem;text-align:right;}
+  #page-asset .arow-fermo{font-size:.7rem;color:#ff9f0a;margin-top:1px;}
+  #page-asset .grp-more{border:none;border-radius:0;background:none;color:#0a84ff;min-height:44px;margin:0;font-size:.8rem;}
+  #page-asset .grp-more b{color:inherit;}
+}
+
 /* Movimenti — righe swipeabili stile iOS Mail (solo mobile) */
 .mov-list{display:none;}
 .mov-row-wrap{position:relative;border-radius:12px;overflow:hidden;margin-bottom:7px;touch-action:pan-y;}
@@ -1091,7 +1109,7 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
       <button class="btn btn-p" onclick="openAsset()">+ Aggiungi asset</button>
     </div>
   </div>
-  <div style="font-size:.72rem;color:#8e8e93;margin:-.3rem 0 1rem;line-height:1.5">Le percentuali indicano quanto pesa ciascun asset (o gruppo) sul <strong style="color:#c7c7cc">patrimonio totale</strong>, non il guadagno. Il rendimento dei tuoi investimenti è in <strong style="color:#c7c7cc">Andamento → Rendimenti</strong>.</div>
+  <div class="as-nota" style="font-size:.72rem;color:#8e8e93;margin:-.3rem 0 1rem;line-height:1.5">Le percentuali indicano quanto pesa ciascun asset (o gruppo) sul <strong style="color:#c7c7cc">patrimonio totale</strong>, non il guadagno. Il rendimento dei tuoi investimenti è in <strong style="color:#c7c7cc">Andamento → Rendimenti</strong>.</div>
   <div class="asset-grid" id="asset-grid"></div>
 </div>
 
@@ -3619,6 +3637,9 @@ function renderAsset(){
     return;
   }
   const tot=db.assets.reduce((s,a)=>s+a.eur,0);
+  // Su iPhone: 4 asset per gruppo (5 se sono tutti), data di aggiornamento una volta sola
+  // nel titolo del gruppo e segnalata sulla riga solo se è ferma da più di 7 giorni.
+  const mob=window.matchMedia('(max-width:720px)').matches;
 
   // Ogni gruppo produce la sua card; l'assegnazione alle colonne avviene dopo,
   // in base all'altezza stimata, così non restano buchi.
@@ -3630,8 +3651,11 @@ function renderAsset(){
     // il resto dietro un pulsante. Totale e percentuale del gruppo restano sempre
     // calcolati su TUTTI gli asset, non solo su quelli visibili.
     const espanso=!!assetShowAll[t];
-    const nascosti=Math.max(0,assets.length-GRP_LIMITE);
-    const visibili=(nascosti&&!espanso)?assets.slice(0,GRP_LIMITE):assets;
+    const limite=mob?(assets.length>5?4:5):GRP_LIMITE;
+    const nascosti=Math.max(0,assets.length-limite);
+    const visibili=(nascosti&&!espanso)?assets.slice(0,limite):assets;
+    const dateAgg=(t==='investimenti'||t==='crypto')?assets.map(a=>ultimoSnapshotAsset(a.id)).filter(Boolean).sort():[];
+    const nFermi=dateAgg.length?assets.filter(a=>{const u=ultimoSnapshotAsset(a.id);return u&&dispAsset(a)!=='vincolato'&&giorniISO(u,today())>7;}).length:0;
     const rows=visibili.map(a=>{
       const pct=tot?(a.eur/tot*100):0;
       // Riga piccola sotto il nome. Dal 04/08/2026 non mostra più l'importo in valuta
@@ -3640,14 +3664,16 @@ function renderAsset(){
       // dell'ultimo snapshot, e solo per investimenti/crypto (gli unici da aggiornare a
       // mano — idea 3, 22/07/2026). Se un giorno tornerà un asset in valuta estera vera,
       // l'importo ricompare da sé.
-      const pezzi=[];
+      const pezzi=[]; let fermo='';
       if(a.valuta&&a.valuta!=='EUR') pezzi.push(`${fNum(a.importo)} ${a.valuta}`);
-      if(a.ticker) pezzi.push(esc(a.ticker));
+      if(a.ticker&&!mob) pezzi.push(esc(a.ticker));
       if(t==='investimenti'||t==='crypto'){
         const ud=ultimoSnapshotAsset(a.id);
-        if(ud) pezzi.push(`agg. ${fmtDataBreve(ud)}`);
+        if(ud&&!mob) pezzi.push(`agg. ${fmtDataBreve(ud)}`);
+        if(ud&&mob&&dispAsset(a)!=='vincolato'&&giorniISO(ud,today())>7) fermo=`<div class="arow-fermo">fermo al ${fmtDataBreve(ud)}</div>`;
       }
       let subHtml=pezzi.length?`<div class="arow-cur">${pezzi.join(' · ')}</div>`:'';
+      subHtml+=fermo;
       // Disponibilità (21/12/2026): sotto il nome, su più righe se serve.
       const dsp=dispAsset(a);
       if(dsp==='vincolato'||dsp==='previdenza'){
@@ -3656,7 +3682,8 @@ function renderAsset(){
         else{
           v.push('🔒 <b>Vincolato</b>'+(a.tasso?' · '+fNum(a.tasso)+'%':'')+(a.scadenza?' fino al '+fScadDate(a.scadenza):''));
           const ri=interessiDeposito(a,today());
-          if(ri) v.push(ri.scaduto?'Interessi stimati ≈ <b>'+fEUR(ri.totali!==null?ri.totali:ri.maturati)+'</b> (lordi, non nei totali)'
+          if(ri&&mob&&!ri.scaduto) v.push('Interessi ≈ <b>'+fEUR(ri.maturati)+'</b>'+(ri.totali!==null?' su '+fEUR(ri.totali):'')+' (lordi, non nei totali)');
+          else if(ri) v.push(ri.scaduto?'Interessi stimati ≈ <b>'+fEUR(ri.totali!==null?ri.totali:ri.maturati)+'</b> (lordi, non nei totali)'
                                  :'Interessi maturati ≈ <b>'+fEUR(ri.maturati)+'</b>'+(ri.totali!==null?' su '+fEUR(ri.totali)+' a scadenza':'')+' (lordi, non nei totali)');
           if(a.intAccr) v.push('Interessi accreditati il '+fScadDate(a.intAccr));
         }
@@ -3694,12 +3721,13 @@ function renderAsset(){
     return{h:hStimata,html:`<div class="glass grpcard">
       <div class="grp-hd">
         <div class="grp-chip ${GRP_CLASS[t]}">${GRP_ICON[t]}</div>
-        <div><div class="grp-name">${TLABELS[t]}</div><div class="grp-meta">${assets.length} asset</div></div>
+        <div><div class="grp-name">${TLABELS[t]}</div><div class="grp-meta">${assets.length} asset${mob&&dateAgg.length?' · agg. '+fmtDataBreve(dateAgg[dateAgg.length-1]):''}${mob&&nFermi?`<br><span style="color:#ff9f0a">${nFermi} da aggiornare</span>`:''}</div></div>
         <div class="grp-tot"><div class="grp-tot-val">${fEUR(grpTot)}</div><div class="grp-tot-pct">${grpPct.toFixed(1)}% del patrimonio</div></div>
       </div>
       ${rows}
       ${nascosti?`<button type="button" class="grp-more" onclick="toggleGrpAll('${t}')">${
-        espanso?'Mostra solo i primi '+GRP_LIMITE+' ▴'
+        mob?(espanso?'Mostra meno ▴':`Altri ${nascosti} · ${fEUR(assets.slice(limite).reduce((s,a)=>s+a.eur,0))} ▾`)
+        :espanso?'Mostra solo i primi '+GRP_LIMITE+' ▴'
                :`Mostra tutti e <b>${assets.length}</b> — altri ${nascosti} per <b>${fEUR(assets.slice(GRP_LIMITE).reduce((s,a)=>s+a.eur,0))}</b> ▾`}</button>`:''}
     </div>`};
   });
