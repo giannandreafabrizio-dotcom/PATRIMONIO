@@ -6121,6 +6121,8 @@ function renderDashScad(){
   const nR=arr.filter(x=>x.st.stato==='rosso').length;
   const nG=arr.filter(x=>x.st.stato==='giallo').length;
   const nD=arr.filter(x=>{const d=statoDisdetta(x.s); return d&&d.stato==='ora';}).length;
+  // L'elenco sta già in «Prossime scadenze»: qui in alto resta solo l'allarme
+  if(!nR&&!nD){ el.innerHTML=''; return; }
   // prossima cosa da fare: prima le rosse, poi gialle, poi la scadenza futura più vicina
   const urg=arr.filter(x=>x.st.stato==='rosso'||x.st.stato==='giallo')
     .sort((a,b)=>(a.st.refDate||'9999')<(b.st.refDate||'9999')?-1:1);
