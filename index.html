@@ -895,6 +895,10 @@ html.locked body>*:not(#lock){opacity:0!important;pointer-events:none!important;
 .lk-rec.on{display:flex;}
 .lk-rec input{width:100%;background:var(--s2);border:1px solid var(--border2);border-radius:10px;color:var(--text);padding:.75rem;outline:none;}
 @media(max-width:720px){.solo-mac{display:none;}}
+.pv+.pv{border-top:1px solid var(--border);margin-top:.8rem;padding-top:.8rem;}
+.pv-t{display:flex;justify-content:space-between;align-items:baseline;font-size:.9rem;}
+.pv-t b{font-size:1.15rem;}
+.pv svg{width:100%;display:block;}
 </style>
 <script>
 // Prima di disegnare qualunque cosa: se il blocco è attivo la pagina nasce coperta.
@@ -1250,7 +1254,7 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
     <div class="card">
       <div class="card-hd"><h3>Plusvalenza nel tempo</h3><span style="font-size:.68rem;color:var(--text3)">solo rendimento di mercato, al netto dei versamenti</span></div>
       <div class="card-bd">
-        <div class="hscroll" id="wrapRend" style="height:300px"><div class="hscroll-in"><canvas id="cRend"></canvas></div></div><div class="hscroll-hint">scorri per navigare la storia completa</div>
+        <div class="hscroll" id="wrapRend" style="height:300px"><div class="hscroll-in"><canvas id="cRend"></canvas></div></div><div class="hscroll-hint solo-mac">scorri per navigare la storia completa</div>
       </div>
     </div>
   </div>
@@ -5345,6 +5349,40 @@ function rendAsset(a,from,to){
 let rendTutti=false;
 function toggleRend(){ rendTutti=!rendTutti; renderRend(); }
 
+// Su iPhone: investimenti e crypto in due grafici separati, un punto a fine mese (23/12/2026).
+// Ogni grafico ha la sua scala: le altezze non sono confrontabili fra loro.
+function plusvalenzaMobile(wrap,rows){
+  const oggi=today(), date=[], nomi=[];
+  let [y,m]=REND_START.split('-').map(Number);
+  for(;;){
+    const mk=`${y}-${String(m).padStart(2,'0')}`;
+    if(mk>oggi.slice(0,7)) break;
+    const fine=`${mk}-${String(new Date(y,m,0).getDate()).padStart(2,'0')}`;
+    date.push(fine<oggi?fine:oggi); nomi.push(monthLabelIt(mk).replace(/ 20/,' '));
+    m++; if(m>12){m=1;y++;}
+  }
+  const f=v=>{v=Math.round(v);return (v>=0?'+':'−')+Math.abs(v).toLocaleString('it-IT');};
+  const W=322,H=110,P=22,L=date.length-1, ogni=Math.max(1,Math.ceil(L/4));
+  const px=i=>L?18+i*(W-36)/L:W/2;
+  const grafico=(v,c)=>{
+    const mx=Math.max(0,...v), mn=Math.min(0,...v), py=q=>P+(mx-q)/((mx-mn)||1)*(H-2*P);
+    const pts=v.map((q,i)=>`${px(i).toFixed(1)},${py(q).toFixed(1)}`).join(' ');
+    // Etichetta sul punto più lontano dallo zero; l'ultimo valore è già scritto in alto
+    const k=v.reduce((b,q,i)=>Math.abs(q)>Math.abs(v[b])?i:b,0);
+    const et=(k===L||Math.round(v[k])===0)?'':`<circle cx="${px(k)}" cy="${py(v[k])}" r="3.5" fill="${c}"/><text x="${Math.min(Math.max(px(k),24),W-24)}" y="${py(v[k])+(v[k]<0?16:-9)}" fill="#fff" font-size="11" font-weight="600" text-anchor="middle">${f(v[k])}</text>`;
+    return `<svg viewBox="0 0 ${W} ${H+16}"><polygon points="${px(0)},${py(0)} ${pts} ${px(L)},${py(0)}" fill="${c}" opacity=".15"/><line x1="0" x2="${W}" y1="${py(0)}" y2="${py(0)}" stroke="#444" stroke-dasharray="3 3"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2.5"/><circle cx="${px(L)}" cy="${py(v[L])}" r="3.5" fill="${c}"/>${et}${nomi.map((n,i)=>(L-i)%ogni?'':`<text x="${px(i)}" y="${H+12}" fill="#777" font-size="10" text-anchor="middle">${n}</text>`).join('')}</svg>`;
+  };
+  wrap.style.height='auto';
+  const inner=wrap.firstElementChild;
+  inner.style.width='100%';
+  inner.innerHTML=[['Investimenti','investimenti'],['Crypto','crypto']].map(([n,t])=>{
+    const as=rows.filter(x=>x.a.tipo===t).map(x=>x.a);
+    if(!as.length) return '';
+    const v=date.map(d=>as.reduce((s,a)=>s+rendAsset(a,REND_START,d).plus,0));
+    return `<div class="pv"><div class="pv-t"><span>${n}</span><b style="color:${Math.round(v[L])>=0?'#30d158':'#ff453a'}">${f(v[L])} €</b></div>${grafico(v,TCOLORS[t])}</div>`;
+  }).join('');
+}
+
 function renderRend(){
   const list=document.getElementById('rend-list');
   if(!list) return;
@@ -5390,6 +5428,12 @@ function renderRend(){
     `<div class="rend-note">Solo investimenti e crypto. Il capitale è ricostruito da trasferimenti e movimenti collegati all'asset; cedole, dividendi e interessi accreditati contano come rendimento.</div>`;
 
   // ── Grafico plusvalenza cumulata dal 30/04/2026 ──
+  const wrap=document.getElementById('wrapRend');
+  if(wrap && window.matchMedia('(max-width:720px)').matches){ plusvalenzaMobile(wrap,rows); return; }
+  if(wrap && !document.getElementById('cRend')){   // finestra tornata larga
+    wrap.style.height='300px';
+    wrap.firstElementChild.innerHTML='<canvas id="cRend"></canvas>';
+  }
   const cvs=document.getElementById('cRend');
   if(!cvs) return;
   const ids=new Set(rows.map(x=>x.a.id));
