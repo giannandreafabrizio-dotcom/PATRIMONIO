@@ -217,6 +217,12 @@ tbody tr:hover td{background:var(--s2);}
   .dash-charts-row .gcard{margin-bottom:0;}
   .chart-wrap{height:165px;}
 }
+.dp-riga{display:grid;grid-template-columns:9px minmax(0,1fr) auto;gap:.65rem;align-items:center;width:100%;padding:.45rem 0;background:none;border:0;border-top:1px solid var(--border);color:var(--text);font-family:inherit;font-size:.8rem;text-align:left;cursor:pointer;}
+.dp-riga i{width:9px;height:9px;border-radius:50%;}
+.dp-n{min-width:0;}
+.dp-n span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.dp-n small{display:block;font-size:.68rem;color:var(--text2);}
+.dp-riga b{white-space:nowrap;}
 .gcard-hd{padding:.9rem 1.1rem 0;font-size:.8rem;color:#8e8e93;font-weight:500;}
 
 /* ══ Dashboard in una schermata (04/08/2026) ══
@@ -954,8 +960,8 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
 
   <div class="dash-charts-row">
     <div class="glass gcard">
-      <div class="gcard-hd">Entrate vs Uscite</div>
-      <div class="gcard-bd"><div class="msw" id="sw-inout"></div></div>
+      <div class="gcard-hd">Prossime scadenze</div>
+      <div class="gcard-bd"><div id="dash-pros"></div></div>
     </div>
     <div class="glass gcard">
       <div class="gcard-hd">Uscite per categoria</div>
@@ -2402,16 +2408,6 @@ function kpiCard(k,lbl,val){
     '<div class="kpi3-val">'+val+'</div></div>';
 }
 
-function paneInOut(p,mk){
-  const{ent,usc}=monthAgg(mk);
-  p.innerHTML='<div class="msw-lbl">'+monthLabelIt(mk)+'</div><div class="chart-wrap"><canvas></canvas></div>';
-  p._chart=new Chart(p.querySelector('canvas'),{type:'bar',
-    data:{labels:['Entrate','Uscite'],datasets:[{data:[ent,usc],backgroundColor:['rgba(74,222,128,.15)','rgba(248,113,113,.15)'],borderColor:['#4ade80','#f87171'],borderWidth:1.5,borderRadius:5,barPercentage:.45,categoryPercentage:.6}]},
-    options:{maintainAspectRatio:false,animation:{duration:260},plugins:{legend:{display:false}},
-      scales:{y:{ticks:{color:'#555',font:{size:12},callback:v=>fEUR(v)},grid:{color:'#1a1a1a'}},
-        x:{ticks:{color:'#a0a0a0',font:{size:12}},grid:{display:false}}}}});
-}
-
 function paneCat(p,mk){
   const{mm}=monthAgg(mk);
   const cd={};mm.filter(m=>m.tipo==='uscita').forEach(m=>{cd[m.cat]=(cd[m.cat]||0)+m.importo;});
@@ -2426,7 +2422,6 @@ function paneCat(p,mk){
 
 function initSwipers(){
   makeSwiper('sw-kpi',paneKpi);
-  makeSwiper('sw-inout',paneInOut);
   makeSwiper('sw-cat',paneCat);
 }
 
@@ -6090,7 +6085,35 @@ function setScadFiltro(f,btn){
 
 // ── Widget Dashboard ──
 function apriScadenze(){ const b=document.querySelector(".nav-item[onclick*=\"'scadenze'\"]"); if(b) goTo('scadenze',b); }
+// Le prime quattro scadenze ancora da pagare, e quanto serve nei prossimi 30 giorni
+// (arretrati compresi). Le scadenze in pausa restano fuori.
+const PROS_MAX=4, PROS_GIORNI=30;
+function renderDashPros(){
+  const el=document.getElementById('dash-pros'); if(!el) return;
+  const t=today(), righe=[]; let tot=0;
+  (db.scadenze||[]).filter(s=>!s.sospesa).forEach(s=>{
+    const w=Math.max(14,cadMesi(s.cadenza)+2), paid=paidSetScad(s);
+    let occ=occorrenzeScad(s,addMonthsISO(t,-w),addMonthsISO(t,w));
+    if(!occ.length && s.ancora) occ=[s.ancora];
+    const aperte=occ.filter(d=>!paid.has(d));
+    if(!aperte.length) return;
+    tot+=aperte.filter(d=>daysBetween(t,d)<=PROS_GIORNI).length*(+s.importo||0);
+    righe.push({s,d:aperte[0]});
+  });
+  if(!righe.length){ el.innerHTML='<div class="ent-empty">Nessuna scadenza da pagare.</div>'; return; }
+  righe.sort((a,b)=>a.d<b.d?-1:1);
+  const quando=g=>g<0?(g===-1?'scaduta ieri':`scaduta da ${-g} giorni`):g===0?'oggi':g===1?'domani':`tra ${g} giorni`;
+  el.innerHTML=`<div style="font-size:.75rem;color:var(--text2);margin-bottom:.3rem">Da pagare entro ${PROS_GIORNI} giorni: <b style="color:var(--text)">${fEUR(tot)}</b></div>`
+    +righe.slice(0,PROS_MAX).map(({s,d})=>{
+      const g=daysBetween(t,d), col=g<=0?'var(--red)':g<=SCAD_GRACE?'var(--yellow)':'#6e6e73';
+      return `<button type="button" class="dp-riga" onclick="apriScadenze()"><i style="background:${col}"></i>
+        <span class="dp-n"><span>${esc(s.nome)}</span><small>${fScadDate(d)} · ${quando(g)}</small></span>
+        <b>${+s.importo?(s.importoTipo==='variabile'?'circa ':'')+fEUR(+s.importo):'—'}</b></button>`;
+    }).join('')
+    +(righe.length>PROS_MAX?`<button type="button" class="ag-more" onclick="apriScadenze()">Vedi tutte le ${righe.length}</button>`:'');
+}
 function renderDashScad(){
+  renderDashPros();
   const el=document.getElementById('dash-scad'); if(!el) return;
   // Le scadenze in pausa non compaiono mai in Dashboard: sono lì solo per memoria.
   const arr=(db.scadenze||[]).filter(s=>!s.sospesa).map(s=>({s,st:statoScad(s)}));
