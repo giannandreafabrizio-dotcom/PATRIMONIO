@@ -1116,10 +1116,10 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
   <div class="ent-hero"><span class="ent-hero-v" id="us-tot">—</span><span class="ent-hero-s" id="us-sub"></span></div>
   <div class="and-charts-row">
     <div class="card">
-      <div class="card-hd"><h3>Cumulato dall'inizio dell'anno</h3></div>
+      <div class="card-hd"><h3>Stai spendendo più o meno di prima?</h3></div>
       <div class="card-bd">
         <p style="font-size:.72rem;color:var(--text3);margin:0 0 .7rem;line-height:1.5" id="us-cum-hint"></p>
-        <div class="hscroll" id="wrapUsCum" style="height:212px"><div class="hscroll-in"><canvas id="cUsCum"></canvas></div></div>
+        <div id="us-cum"></div>
       </div>
     </div>
     <div class="card">
@@ -3644,23 +3644,49 @@ function renderUscite(){
   renderUsGrid(anni);
   renderUsRisp(anni);
 }
+// Quest'anno contro gli altri sugli stessi mesi. Spendere meno è il verde.
 function renderUsCum(perAnno,anni){
-  const oggi=today(), annoCorr=oggi.slice(0,4), meseCorr=+oggi.slice(5,7)-1;
-  const ord=[...anni].sort();
-  destroyC('cUsCum'); sizeScroll('wrapUsCum',12,0);
-  const ds=ord.map((y,i)=>{
-    let run=0;
-    const fine=(y===annoCorr)?meseCorr:11;
-    const data=perAnno[y].map((v,m)=>{ run+=v; return m<=fine?run:null; });
-    const col=ACOLORS[i%ACOLORS.length];
-    return Object.assign({label:y,data,borderColor:col,backgroundColor:gradFill(col,'33'),
-      pointHoverBackgroundColor:col,fill:ord.length===1},LINE_STYLE);
-  });
-  charts['cUsCum']=new Chart(document.getElementById('cUsCum'),{
-    type:'line',data:{labels:MESI_IT,datasets:ds},options:lineOpts(ord.length>1)});
-  document.getElementById('us-cum-hint').textContent=ord.length>1
-    ? 'Una linea per anno: alla stessa altezza di mese, la più bassa è l\'anno in cui hai speso meno.'
-    : 'Con un solo anno di dati c\'è una linea sola. Diventa un confronto quando arriva il prossimo anno.';
+  const box=document.getElementById('us-cum'), hint=document.getElementById('us-cum-hint');
+  const oggi=today(), annoCorr=oggi.slice(0,4);
+  const rif=usAnno||(anni.includes(annoCorr)?annoCorr:[...anni].sort().pop());
+  if(!rif){ box.innerHTML=''; hint.textContent='Ancora nessuna uscita da confrontare.'; return; }
+  const fino=rif===annoCorr?+oggi.slice(5,7):12;
+  const somma=v=>v.slice(0,fino).reduce((t,x)=>t+x,0);
+  // Un anno in cui hai iniziato a registrare dopo gennaio non è confrontabile
+  const inizio=usciteTutte().reduce((m,x)=>!m||x.data<m?x.data:m,'').slice(0,7);
+  const totRif=somma(perAnno[rif]);
+  const righe=[...anni].sort().reverse().map(y=>({y,tot:somma(perAnno[y]),parz:y<rif&&inizio>y+'-01'}))
+    .filter(x=>x.tot>0||x.y===rif);
+  const max=Math.max(1,...righe.map(x=>x.tot));
+  const prima=String(+rif-1), p=righe.find(x=>x.y===prima);
+  const tinta=d=>d<=0?'#30d158':'#ff453a', segno=d=>d>0?'+':'−';
+  let conf, cambi='';
+  if(p&&p.tot>0&&!p.parz){
+    const d=totRif-p.tot, pc=Math.round(d/p.tot*100);
+    conf=`<div style="font-size:.82rem;color:${tinta(d)}">${segno(d)}${fEUR(Math.abs(d))} rispetto al ${prima} (${segno(d)}${Math.abs(pc)}%)</div>`;
+    if(!usCat){
+      const t={};
+      usciteTutte().forEach(m=>{ const y=m.data.slice(0,4);
+        if((y!==rif&&y!==prima)||+m.data.slice(5,7)>fino) return;
+        const c=m.cat||'—'; t[c]=(t[c]||0)+(y===rif?m.importo:-m.importo); });
+      const top=Object.entries(t).filter(x=>Math.abs(x[1])>=1).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,3);
+      if(top.length) cambi=`<div style="border-top:1px solid var(--border);margin-top:.9rem;padding-top:.8rem;font-size:.78rem">
+        <div style="font-weight:600;margin-bottom:.5rem">Cosa è cambiato di più</div>`
+        +top.map(([c,v])=>`<div style="display:flex;justify-content:space-between;gap:.8rem;margin-bottom:.3rem"><span>${esc(c)}</span><span style="white-space:nowrap;color:${tinta(v)}">${segno(v)}${fEUR(Math.abs(v))}</span></div>`).join('')+'</div>';
+    }
+  } else {
+    conf=`<div style="font-size:.78rem;color:var(--text3)">${p&&p.parz?'Niente percentuale: il '+prima+' è registrato solo in parte.':'Per il '+prima+' non ci sono ancora spese da confrontare.'}</div>`;
+  }
+  box.innerHTML=`<div style="font-family:'Space Grotesk',sans-serif;font-size:1.6rem;font-weight:600">${fEUR(totRif)}</div>${conf}
+    <div style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;margin-top:1rem;font-size:.76rem">`+
+    righe.map(x=>{ const st=x.y===rif?'font-weight:600':'color:var(--text2)';
+      return `<span style="${st}">${x.y}${x.parz?' *':''}</span>
+        <div style="height:18px"><div style="height:18px;border-radius:4px;width:${x.tot/max*100}%;background:${x.y===rif?'#3987e5':'#636366'}"></div></div>
+        <span style="${st};text-align:right">${fEUR(x.tot)}</span>`; }).join('')+
+    `</div>`+(righe.some(x=>x.parz)?'<div style="font-size:.68rem;color:var(--text3);margin-top:.6rem">* anno registrato solo in parte</div>':'')+cambi;
+  const mese=MESI_IT[fino-1];
+  hint.textContent=(usCat||'Tutte le uscite')+' · '+(fino===1?'solo '+mese:MESI_IT[0]+'–'+mese)+' di ogni anno'
+    +(rif===annoCorr?' (il mese in corso non è ancora finito)':'');
 }
 // Barre che stanno nello schermo, cifre già scritte; toccandone una si vede dove sono andati i soldi.
 function renderUsMese(perAnno,mostrati){
