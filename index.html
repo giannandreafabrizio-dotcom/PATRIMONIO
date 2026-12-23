@@ -895,6 +895,35 @@ html.locked body>*:not(#lock){opacity:0!important;pointer-events:none!important;
 .lk-rec.on{display:flex;}
 .lk-rec input{width:100%;background:var(--s2);border:1px solid var(--border2);border-radius:10px;color:var(--text);padding:.75rem;outline:none;}
 @media(max-width:720px){.solo-mac{display:none;}}
+/* ── MOVIMENTI SU IPHONE: mese in alto, filtri a richiesta, righe divise per giorno ── */
+.mm-top{display:none;}
+@media(max-width:720px){
+  .mm-top{display:block;margin-bottom:.4rem;}
+  .mm-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem;touch-action:pan-y;}
+  .mm-nav span{font-size:1.05rem;font-weight:600;}
+  .mm-top button{border:1px solid var(--border);background:var(--s1);color:var(--text2);font-family:inherit;font-size:.78rem;min-height:38px;border-radius:0;cursor:pointer;}
+  .mm-nav button{width:44px;color:var(--text);font-size:1.15rem;}
+  .mm-top button:disabled{opacity:.3;}
+  .mm-seg,.mm-extra{display:flex;gap:.4rem;}
+  .mm-seg button,.mm-extra button{flex:1;padding:0 .3rem;}
+  .mm-top button.on{background:#fff;color:#000;font-weight:600;}
+  .mm-extra{display:none;margin-top:.4rem;}
+  .mm-extra.aperto{display:flex;}
+  #page-movimenti .page-hd p,#page-movimenti #f-tipo,#page-movimenti #f-mese{display:none;}
+  #mov-filters{display:none;margin:.4rem 0 .2rem;}
+  #mov-filters.aperto{display:grid;grid-template-columns:1fr;gap:.4rem;}
+  #mov-filters select{width:100%;border-radius:0;min-height:38px;}
+  #page-movimenti .card{background:none;border:none;border-radius:0;box-shadow:none;overflow:visible;backdrop-filter:none;-webkit-backdrop-filter:none;}
+  .ml-hd{display:flex;justify-content:space-between;font-size:.76rem;font-weight:600;color:var(--text2);padding:.9rem .2rem .35rem;}
+  .ml-hd em{font-style:normal;font-weight:500;color:var(--text3);}
+  .ml-g{border:1px solid var(--border);}
+  .ml-g .mov-row-wrap{border-radius:0;margin:0;}
+  .ml-g .mov-row-wrap+.mov-row-wrap{border-top:1px solid var(--border);}
+  .ml-g .mov-row{padding:.62rem .8rem;}
+  .ml-g .mov-row.trasf{background:var(--s1);border-left:none;}
+  .ml-g .mov-row.trasf .mov-row-meta{color:var(--text3);}
+  .ml-vuoto{text-align:center;color:var(--text3);font-size:.82rem;padding:2rem 0;}
+}
 .pv+.pv{border-top:1px solid var(--border);margin-top:.8rem;padding-top:.8rem;}
 .pv-t{display:flex;justify-content:space-between;align-items:baseline;font-size:.9rem;}
 .pv-t b{font-size:1.15rem;}
@@ -1048,7 +1077,25 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
       <button class="btn btn-p" onclick="openMov()">+ Aggiungi</button>
     </div>
   </div>
-  <div class="filters">
+  <div class="mm-top" id="mm-top">
+    <div class="mm-nav">
+      <button type="button" id="mm-prev" onclick="cambiaMeseMov(-1)" aria-label="Mese precedente">‹</button>
+      <span id="mm-mese"></span>
+      <button type="button" id="mm-next" onclick="cambiaMeseMov(1)" aria-label="Mese successivo">›</button>
+    </div>
+    <div class="mm-seg">
+      <button type="button" id="mm-t-" onclick="setTipoMov('')">Tutti</button>
+      <button type="button" id="mm-t-uscita" onclick="setTipoMov('uscita')">Uscite</button>
+      <button type="button" id="mm-t-entrata" onclick="setTipoMov('entrata')">Entrate</button>
+      <button type="button" id="mm-filtri" onclick="toggleFiltriMov()"></button>
+    </div>
+    <div class="mm-extra" id="mm-extra">
+      <button type="button" id="mm-t-trasferimento" onclick="setTipoMov('trasferimento')">⇄ Trasferimenti</button>
+      <button type="button" id="mm-tutti" onclick="tuttiMesiMov()">Tutti i mesi</button>
+      <button type="button" id="mm-azzera" onclick="azzeraFiltriMov()">Azzera</button>
+    </div>
+  </div>
+  <div class="filters" id="mov-filters">
     <select id="f-tipo" onchange="renderMov()"><option value="">Tutti</option><option value="entrata">Entrate</option><option value="uscita">Uscite</option><option value="trasferimento">Trasferimenti</option></select>
     <select id="f-cat" onchange="renderMov()"><option value="">Tutte le categorie</option></select>
     <input type="month" id="f-mese" onchange="renderMov()">
@@ -4811,18 +4858,51 @@ function renderMovDesk(rows){
 }
 
 // ── VISTA MOBILE: righe swipeabili stile iOS Mail ──
+// Un trasferimento sono due movimenti gemelli: qui diventa una riga sola, neutra.
+function nomeAsset(id){ const a=db.assets.find(x=>x.id===id); return a?esc(a.nome):'—'; }
+function giornoMov(d){
+  if(d===today()) return 'Oggi';
+  const x=new Date(today()+'T12:00:00'); x.setDate(x.getDate()-1);
+  if(d===`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`) return 'Ieri';
+  const dt=new Date(d+'T00:00:00'); if(isNaN(dt)) return esc(d);
+  const o={weekday:'long',day:'numeric',month:'long'};
+  if(d.slice(0,4)!==today().slice(0,4)) o.year='numeric';
+  const t=dt.toLocaleDateString('it-IT',o);
+  return t.charAt(0).toUpperCase()+t.slice(1);
+}
 function renderMovList(rows){
+  renderMovTop();
   const list=document.getElementById('mov-list');
   const hint=document.getElementById('mov-hint');
   if(!list)return;
-  if(!rows.length){ list.innerHTML=''; if(hint)hint.style.display='none'; return; }
+  if(!rows.length){ list.innerHTML='<div class="ml-vuoto">Nessun movimento trovato.</div>'; if(hint)hint.style.display='none'; return; }
   if(hint)hint.style.display='block';
-  list.innerHTML=rows.map(m=>{
-    const ast=db.assets.find(a=>a.id===m.assetId);
+  const visti=new Set(), giorni=[];
+  rows.forEach(m=>{
+    if(m.tipo==='trasferimento'&&m.trasfId){ if(visti.has(m.trasfId)) return; visti.add(m.trasfId); }
+    let g=giorni[giorni.length-1];
+    if(!g||g.data!==m.data){ g={data:m.data,items:[]}; giorni.push(g); }
+    g.items.push(m);
+  });
+  const riga=m=>{
     const isTrasf=m.tipo==='trasferimento';
-    const amtClass=isTrasf?(m.trasfDir==='in'?'pos':'neg'):(m.tipo==='entrata'?'pos':'neg');
-    const amtSign=isTrasf?(m.trasfDir==='in'?'+':'-'):(m.tipo==='entrata'?'+':'-');
-    const meta=isTrasf?`${m.trasfDir==='in'?'⇄ Trasf. in':'⇄ Trasf. out'} · ${ast?esc(ast.nome):'—'}`:`${esc(m.cat)} · ${ast?esc(ast.nome):'—'}`;
+    let titolo,meta,amt,cls='';
+    if(isTrasf){
+      const gem=m.trasfId?db.movimenti.find(x=>x.trasfId===m.trasfId&&x.id!==m.id):null;
+      const da=m.trasfDir==='in'?gem:m, a=m.trasfDir==='in'?m:gem;
+      titolo=`${nomeAsset(da&&da.assetId)} → ${nomeAsset(a&&a.assetId)}`;
+      const d=dimNormalizza(m.desc);
+      meta='Trasferimento'+(d&&!/^trasferimento /i.test(d)?' · '+esc(d):'')+viagTag(m);
+      amt='⇄ '+fEUR(m.importo);
+    }else{
+      const inn=m.tipo==='entrata';
+      titolo=descRiga(m);
+      // Se il titolo è già la categoria (nessuna descrizione né cliente) non la si ripete
+      const soloCat=!dimNormalizza(m.desc)&&!(inn&&dimNormalizza(m.cliente));
+      const conto=m.assetId?nomeAsset(m.assetId):'nessun conto';
+      meta=(soloCat?'':esc(m.cat)+' · ')+conto;
+      amt=(inn?'+':'-')+fEUR(m.importo); cls=inn?'pos':'neg';
+    }
     return`<div class="mov-row-wrap">
       <div class="mov-row-actions">
         ${!isTrasf?`<button type="button" class="mov-act mov-act-edit" onclick="openMov('${m.id}')" aria-label="Modifica">✏</button>`:''}
@@ -4830,15 +4910,71 @@ function renderMovList(rows){
       </div>
       <div class="mov-row${isTrasf?' trasf':''}" data-id="${m.id}">
         <div class="mov-row-main">
-          <div class="mov-row-desc">${descRiga(m)}</div>
+          <div class="mov-row-desc">${titolo}</div>
           <div class="mov-row-meta">${meta}</div>
         </div>
-        <div class="mov-row-amt ${amtClass}">${amtSign}${fEUR(m.importo)}</div>
+        <div class="mov-row-amt ${cls}"${isTrasf?' style="color:var(--teal)"':''}>${amt}</div>
       </div>
     </div>`;
+  };
+  list.innerHTML=giorni.map(g=>{
+    const veri=g.items.filter(m=>m.tipo!=='trasferimento');
+    const n=veri.reduce((t,m)=>t+(m.tipo==='entrata'?m.importo:-m.importo),0);
+    return `<div class="ml-hd"><span>${giornoMov(g.data)}</span><em>${veri.length?(n>=0?'+':'-')+fEUR(Math.abs(n)):''}</em></div><div class="ml-g">${g.items.map(riga).join('')}</div>`;
   }).join('');
   attachSwipeHandlers();
 }
+
+// ── Barra in alto su iPhone. I menu originali (f-tipo, f-mese…) restano la fonte:
+// i pulsanti li impostano e basta, così filtri e collegamenti da altre pagine non cambiano.
+let movFiltriAperti=false;
+function limitiMeseMov(){
+  const mm=db.movimenti.map(m=>m.data.slice(0,7)).concat(thisMonth()).sort();
+  return [mm[0],mm[mm.length-1]];
+}
+function renderMovTop(){
+  const el=document.getElementById('mm-mese'); if(!el) return;
+  const v=id=>document.getElementById(id).value;
+  const mese=v('f-mese'), tipo=v('f-tipo'), [primo,ultimo]=limitiMeseMov();
+  let t='Tutti i mesi';
+  if(mese){ t=new Date(mese+'-01T00:00:00').toLocaleDateString('it-IT',{month:'long',year:'numeric'}); t=t.charAt(0).toUpperCase()+t.slice(1); }
+  el.textContent=t;
+  document.getElementById('mm-prev').disabled=!!mese&&mese<=primo;
+  document.getElementById('mm-next').disabled=!mese||mese>=ultimo;
+  ['','uscita','entrata','trasferimento'].forEach(k=>document.getElementById('mm-t-'+k).classList.toggle('on',tipo===k));
+  document.getElementById('mm-tutti').classList.toggle('on',!mese);
+  const n=['f-cat','f-viag','f-cli'].filter(id=>v(id)).length+(tipo==='trasferimento'?1:0)+(mese?0:1);
+  document.getElementById('mm-filtri').textContent='Filtri'+(n?` (${n})`:'')+(movFiltriAperti?' ▴':' ▾');
+  document.getElementById('mm-extra').classList.toggle('aperto',movFiltriAperti);
+  document.getElementById('mov-filters').classList.toggle('aperto',movFiltriAperti);
+}
+function setTipoMov(t){ const f=document.getElementById('f-tipo'); f.value=(t==='trasferimento'&&f.value===t)?'':t; renderMov(); }
+function toggleFiltriMov(){ movFiltriAperti=!movFiltriAperti; renderMovTop(); }
+function tuttiMesiMov(){ const f=document.getElementById('f-mese'); f.value=f.value?'':thisMonth(); renderMov(); }
+function azzeraFiltriMov(){
+  ['f-tipo','f-cat','f-viag','f-cli'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f-mese').value=thisMonth(); renderMov();
+}
+function cambiaMeseMov(d){
+  const f=document.getElementById('f-mese'), [primo,ultimo]=limitiMeseMov();
+  if(!f.value){ if(d<0){ f.value=thisMonth(); renderMov(); } return; }
+  let [y,m]=f.value.split('-').map(Number); m+=d;
+  if(m<1){m=12;y--;} if(m>12){m=1;y++;}
+  const n=`${y}-${String(m).padStart(2,'0')}`;
+  if(n<primo||n>ultimo) return;
+  f.value=n; renderMov();
+}
+// Swipe per cambiare mese ovunque tranne che sulle righe (lì apre modifica/elimina)
+(function(){
+  const p=document.getElementById('page-movimenti'); if(!p) return;
+  let x=null,y=0;
+  p.addEventListener('touchstart',e=>{ x=(e.touches.length>1||e.target.closest('.mov-row-wrap,select,input'))?null:e.touches[0].clientX; y=e.touches[0].clientY; },{passive:true});
+  p.addEventListener('touchend',e=>{
+    if(x===null) return;
+    const dx=e.changedTouches[0].clientX-x, dy=e.changedTouches[0].clientY-y; x=null;
+    if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5) cambiaMeseMov(dx<0?1:-1);
+  },{passive:true});
+})();
 
 function attachSwipeHandlers(){
   const SWIPE_OPEN=-112;
