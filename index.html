@@ -331,6 +331,9 @@ tbody tr:hover td{background:var(--s2);}
 }
 
 /* ── Rendimento per asset (Andamento) ── */
+.rend-sez{font-size:.72rem;color:var(--text3);margin:.8rem .2rem .1rem;}
+.rend-tutti{width:100%;margin-top:.6rem;padding:.6rem;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text2);font-family:inherit;font-size:.76rem;cursor:pointer;}
+@media(max-width:720px){ #rend-list .rend-pct{font-size:.72rem;} #rend-list .rend-pct.pos{color:var(--green);} #rend-list .rend-pct.neg{color:var(--red);} }
 .rend-tot{display:flex;justify-content:space-between;align-items:baseline;gap:.7rem;padding:.15rem .2rem .75rem;border-bottom:1px solid var(--border);margin-bottom:.35rem;flex-wrap:wrap;}
 .rend-tot-lbl{font-size:.72rem;color:var(--text3);}
 .rend-tot-val{font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:600;}
@@ -5336,6 +5339,10 @@ function rendAsset(a,from,to){
   return{plus,base,v0,v1,cap,pct:base>0?plus/base*100:null};
 }
 
+// Su iPhone: i 3 migliori e i 3 peggiori, il resto a richiesta (23/12/2026)
+let rendTutti=false;
+function toggleRend(){ rendTutti=!rendTutti; renderRend(); }
+
 function renderRend(){
   const list=document.getElementById('rend-list');
   if(!list) return;
@@ -5359,16 +5366,25 @@ function renderRend(){
   rows.sort((x,y)=>y.r.plus-x.r.plus);
   const totPct=totBase>0?totPlus/totBase*100:null;
   const cls=v=>v>=0?'pos':'neg'; const sgn=v=>v>=0?'+':'';
-  list.innerHTML=
-    `<div class="rend-tot"><span class="rend-tot-lbl">Plusvalenza totale dal 30/04/2026</span>
-      <span class="rend-tot-val ${cls(totPlus)}">${sgn(totPlus)}${fEUR(totPlus)}${totPct!==null?' <span style="font-size:.75rem">('+sgn(totPct)+totPct.toFixed(1)+'%)</span>':''}</span></div>`+
-    rows.map(({a,r})=>`<div class="rend-row">
+  const riga=({a,r})=>`<div class="rend-row">
       <span class="dot" style="background:${GRP_DOT[a.tipo]||'#8e8e93'}"></span>
       <div class="rend-main"><div class="rend-name">${esc(a.nome)}</div>
         <div class="rend-sub">capitale ${fEUR(r.base)} → oggi ${fEUR(r.v1)}</div></div>
       <div class="rend-val"><div class="rend-eur ${cls(r.plus)}">${sgn(r.plus)}${fEUR(r.plus)}</div>
-        <div class="rend-pct">${r.pct!==null?sgn(r.pct)+r.pct.toFixed(1)+'%':'—'}</div></div>
-    </div>`).join('')+
+        <div class="rend-pct ${r.pct===null?'':cls(r.pct)}">${r.pct!==null?sgn(r.pct)+r.pct.toFixed(1)+'%':'—'}</div></div>
+    </div>`;
+  const breve=window.matchMedia('(max-width:720px)').matches && rows.length>6;
+  let corpo=rows.map(riga).join('');
+  if(breve && !rendTutti){
+    const su=rows.filter(x=>x.r.plus>0).slice(0,3), giu=rows.filter(x=>x.r.plus<0).slice(-3).reverse();
+    corpo=(su.length?'<div class="rend-sez">Guadagnano di più</div>'+su.map(riga).join(''):'')+
+          (giu.length?'<div class="rend-sez">Perdono di più</div>'+giu.map(riga).join(''):'');
+  }
+  if(breve) corpo+=`<button type="button" class="rend-tutti" onclick="toggleRend()">${rendTutti?'Mostra meno':'Mostra tutti ('+rows.length+')'}</button>`;
+  list.innerHTML=
+    `<div class="rend-tot"><span class="rend-tot-lbl">Plusvalenza totale dal 30/04/2026</span>
+      <span class="rend-tot-val ${cls(totPlus)}">${sgn(totPlus)}${fEUR(totPlus)}${totPct!==null?' <span style="font-size:.75rem">('+sgn(totPct)+totPct.toFixed(1)+'%)</span>':''}</span></div>`+
+    corpo+
     `<div class="rend-note">Solo investimenti e crypto. Il capitale è ricostruito da trasferimenti e movimenti collegati all'asset; cedole, dividendi e interessi accreditati contano come rendimento.</div>`;
 
   // ── Grafico plusvalenza cumulata dal 30/04/2026 ──
