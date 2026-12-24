@@ -131,6 +131,12 @@ tbody tr:hover td{background:var(--s2);}
 .period-row{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap;}
 .period-row span{font-size:.71rem;color:var(--text3);margin-right:.15rem;}
 .pb{padding:.25rem .65rem;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--text2);font-size:.71rem;cursor:pointer;transition:all .15s;}
+.period-row .pb{border-radius:0;}
+.pf-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:.2rem .7rem;margin-bottom:.4rem;}
+.pf-v{font-size:1.55rem;font-weight:700;}
+.pf-d{font-size:.8rem;}
+.pf-svg{display:block;width:100%;touch-action:pan-y;}
+.pf-svg text{font-size:11px;fill:#8a8a8a;}
 .pb.active,.pb:hover{background:var(--s3);color:var(--text);border-color:var(--border2);}
 .at-wrap{display:flex;flex-wrap:wrap;gap:.45rem;margin-bottom:.9rem;}
 .at{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:5px;border:1px solid transparent;font-size:.71rem;cursor:pointer;transition:all .15s;}
@@ -1480,6 +1486,8 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
       <div class="card-bd">
         <div style="display:flex;justify-content:flex-end;margin-bottom:.7rem">
           <div class="period-row">
+            <button class="pb" onclick="setPer(.25,this)">1S</button>
+            <button class="pb" onclick="setPer(1,this)">1M</button>
             <button class="pb active" onclick="setPer(3,this)">3M</button>
             <button class="pb" onclick="setPer(6,this)">6M</button>
             <button class="pb" onclick="setPer(12,this)">1A</button>
@@ -1488,6 +1496,7 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
         </div>
         <div class="at-wrap" id="at-wrap" style="display:none"></div>
         <div class="hscroll" id="wrapMain" style="height:300px"><div class="hscroll-in"><canvas id="cMain"></canvas></div></div><div class="hscroll-hint" id="mainHint">scorri per navigare la storia completa</div>
+        <div id="perf-tot" style="display:none"></div>
         <div id="and-grid" style="display:none"></div>
         <div id="and-heat" style="display:none"></div>
       </div>
@@ -5817,9 +5826,16 @@ function setAndTab(t,btn){
   renderAnd();
 }
 function setPer(m,btn){period=m;document.querySelectorAll('.pb').forEach(b=>b.classList.remove('active'));btn.classList.add('active');renderAnd();}
+// Inizio del periodo scelto (period in mesi; .25 = una settimana)
+function perTaglio(){
+  const c=new Date();
+  if(period<1) c.setDate(c.getDate()-7); else c.setMonth(c.getMonth()-period);
+  return giornoISO(c);
+}
+function giornoISO(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function getFilteredSnaps(){
   let snaps=[...db.snapshots];
-  if(period){ const cut=new Date();cut.setMonth(cut.getMonth()-period);const cs=cut.toISOString().slice(0,10);snaps=snaps.filter(s=>s.date>=cs); }
+  if(period){ const cs=perTaglio(); snaps=snaps.filter(s=>s.date>=cs); }
   return snaps;
 }
 function valAt(assetId,d){
@@ -5840,12 +5856,10 @@ function lineOpts(leg=false,yMin){return{responsive:true,maintainAspectRatio:fal
     y:{suggestedMin:yMin,ticks:{color:'#555',font:{size:11},callback:v=>fEUR(v)},grid:{color:'#1a1a1a',drawTicks:false},border:{display:false}}}};}
 
 // ── KPI CARDS ANDAMENTO ──
-function renderAndKpi(dates){
+function renderAndKpi(serie){
   const tot=db.assets.reduce((s,a)=>s+a.eur,0);
-  let totStart=null;
-  if(dates.length){
-    totStart=db.assets.reduce((s,a)=>{const v=valAt(a.id,dates[0]);return s+(v!==null?v:a.eur);},0);
-  }
+  // stesso punto di partenza del grafico, così le due percentuali coincidono
+  const totStart=serie?serie.punti[0].v:null;
   const totChangePct=(totStart&&totStart!==0)?((tot-totStart)/totStart*100):null;
   const grp={};db.assets.forEach(a=>{grp[a.tipo]=(grp[a.tipo]||0)+a.eur;});
   const order=['liquidita','investimenti','crypto','wallet','altro'];
@@ -5879,29 +5893,29 @@ function renderAnd(){
   const cov=coverageStart();
   if(cov) dates=dates.filter(d=>d>=cov);
 
-  renderAndKpi(dates);
+  const serie=perfSerie();
+  renderAndKpi(serie);
 
   destroyC('cMain');
   const ctx=document.getElementById('cMain');
 
   // Le schede "per singolo asset" e "mappa settimanale" non sono grafici Chart.js
   // ma HTML/SVG: nascondo il canvas invece di disegnarci sopra.
-  const grafico=(andTab==='tot'||andTab==='tipo');
+  const grafico=(andTab==='tipo');
+  document.getElementById('perf-tot').style.display=(andTab==='tot')?'':'none';
   document.getElementById('wrapMain').style.display=grafico?'':'none';
   document.getElementById('mainHint').style.display=grafico?'':'none';
+  if(!grafico) document.getElementById('perf-tot').innerHTML='';
   document.getElementById('and-grid').style.display=(andTab==='asset')?'':'none';
   document.getElementById('and-heat').style.display=(andTab==='mappa')?'':'none';
   if(andTab==='asset'){ renderAndGrid(dates); renderDelta(); renderRend(); return; }
   if(andTab==='mappa'){ renderAndHeat(dates); renderDelta(); renderRend(); return; }
 
+  if(andTab==='tot'){ renderPerfTot(serie); renderDelta(); renderRend(); return; }
+
   sizeScroll('wrapMain',dates.length,dates.length>14?26:0);
 
-  if(andTab==='tot'){
-    const totVals=dates.map(d=>db.assets.reduce((sum,a)=>{const v=valAt(a.id,d);return v!==null?sum+v:sum;},0));
-    const ds=Object.assign({label:'Patrimonio',data:totVals,borderColor:'#fff',
-      backgroundColor:gradFill('#ffffff','3a'),pointHoverBackgroundColor:'#fff',fill:true},LINE_STYLE);
-    charts['cMain']=new Chart(ctx,{type:'line',data:{labels:dates,datasets:[ds]},options:lineOpts(false,83000)});
-  } else if(andTab==='tipo'){
+  if(andTab==='tipo'){
     const order=['liquidita','investimenti','crypto','wallet','altro'];
     const typesPresent=order.filter(t=>db.assets.some(a=>a.tipo===t));
     const dsArr=typesPresent.map(t=>{
@@ -5917,6 +5931,111 @@ function renderAnd(){
   renderDelta();
   renderRend();
 }
+
+// ══ PERFORMANCE DEL PATRIMONIO — «la linea che racconta» (24/12/2026) ══
+// Un punto al giorno, tutto il periodo nello schermo. Parte da fine maggio 2026
+// come la variazione mensile: un asset non ancora registrato vale 0.
+const PERF_BASE='2026-05-31';
+function perfData(iso,anno){
+  const [y,m,d]=iso.split('-').map(Number);
+  return `${d} ${MESI_IT[m-1]}`+(anno?` ${String(y).slice(2)}`:'');
+}
+function perfSerie(){
+  if(!db.assets.length||!db.snapshots.length) return null;
+  const snaps=[...db.snapshots].sort((a,b)=>a.date.localeCompare(b.date));
+  const oggi=giornoISO(new Date());
+  let inizio=snaps[0].date>PERF_BASE?snaps[0].date:PERF_BASE;
+  const taglio=period?perTaglio():'';
+  const intero=!period||taglio<inizio;   // il periodo chiesto è più lungo della storia
+  if(!intero) inizio=taglio;
+  const ids=new Set(db.assets.map(a=>a.id)), val={};
+  let i=0;
+  const punti=[];
+  const g=new Date(inizio+'T12:00:00');
+  for(let iso=giornoISO(g); iso<=oggi; g.setDate(g.getDate()+1), iso=giornoISO(g)){
+    while(i<snaps.length&&snaps[i].date<=iso){ if(ids.has(snaps[i].assetId)) val[snaps[i].assetId]=snaps[i].eur; i++; }
+    punti.push({d:iso,v:Object.values(val).reduce((s,v)=>s+v,0)});
+  }
+  if(!punti.length) return null;
+  punti[punti.length-1].v=db.assets.reduce((s,a)=>s+a.eur,0);
+  if(punti.length<2) punti.unshift({...punti[0]});
+  const nomi={0.25:'in 1 settimana',1:'in 1 mese',3:'in 3 mesi',6:'in 6 mesi',12:'in 1 anno'};
+  const testo=intero?(inizio===PERF_BASE?'da Giu 26':'dal '+perfData(inizio,true)):nomi[period];
+  return {punti,testo};
+}
+function renderPerfTot(serie){
+  const box=document.getElementById('perf-tot');
+  document.getElementById('wrapMain').style.display='none';
+  if(!serie){ box.innerHTML='<p style="font-size:.77rem;color:var(--text3)">Aggiungi asset per visualizzare</p>'; return; }
+  const P=serie.punti, n=P.length;
+  const stretto=window.matchMedia('(max-width:720px)').matches;
+  const W=Math.max(280,box.clientWidth||600), H=stretto?220:250, L=6, Rr=stretto?8:78, T=24, B=26;
+  const v0=P[0].v, vf=P[n-1].v, diff=vf-v0;
+  const col=diff>=0?'#30d158':'#ff453a';
+  let kmin=0,kmax=0;
+  P.forEach((p,k)=>{ if(p.v<P[kmin].v) kmin=k; if(p.v>P[kmax].v) kmax=k; });
+  const vmin=P[kmin].v, vmax=P[kmax].v, m=(vmax-vmin)*.14||Math.max(1,Math.abs(vmax)*.01);
+  const X=k=>L+k/(n-1)*(W-L-Rr), Y=v=>T+(vmax+m-v)/(vmax-vmin+2*m)*(H-T-B);
+  const linea=P.map((p,k)=>`${k?'L':'M'}${X(k).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
+  const quad=(k,c)=>`<rect x="${X(k)-3.5}" y="${Y(P[k].v)-3.5}" width="7" height="7" fill="${c}"/>`;
+  const scritta=(x,y,t,c,anc,extra='')=>`<text x="${x}" y="${y}" text-anchor="${anc}" style="fill:${c}" ${extra}>${t}</text>`;
+  const ancora=x=>x<50?'start':(x>W-Rr-50?'end':'middle');
+  let svg=`<defs><linearGradient id="pfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`;
+  // date in basso: giorni nei periodi corti, mesi in quelli lunghi
+  if(n<=45){
+    const passo=Math.max(1,Math.ceil((n-1)/(stretto?4:6)));
+    for(let k=n-1;k>=0;k-=passo) svg+=scritta(X(k),H-7,perfData(P[k].d),'#8a8a8a',ancora(X(k)));
+  }else{
+    const mesi=P.map((p,k)=>({p,k})).filter(o=>o.p.d.endsWith('-01'));
+    const passo=Math.max(1,Math.ceil(mesi.length/(stretto?5:12)));
+    mesi.forEach((o,j)=>{ if((mesi.length-1-j)%passo===0){ const [y,mm]=o.p.d.split('-'); svg+=scritta(X(o.k),H-7,`${MESI_IT[mm-1]} ${y.slice(2)}`,'#8a8a8a',ancora(X(o.k))); } });
+  }
+  svg+=`<line x1="${L}" x2="${W-Rr}" y1="${Y(v0)}" y2="${Y(v0)}" stroke="#666" stroke-dasharray="6 5"/>`
+    +`<path d="${linea} L${X(n-1)},${H-B} L${L},${H-B}Z" fill="url(#pfg)"/>`
+    +`<path d="${linea}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+  // punto più alto e più basso, solo se non coincidono con partenza o oggi
+  const dentro=k=>k>n*.07&&k<n-1-n*.07&&P[k].v!==v0&&P[k].v!==vf;
+  if(dentro(kmax)) svg+=quad(kmax,'#fff')+scritta(X(kmax),Y(vmax)-9,fEUR(vmax),'#fff',ancora(X(kmax)));
+  if(dentro(kmin)) svg+=quad(kmin,'#fff')+scritta(X(kmin),Y(vmin)+18,fEUR(vmin),'#fff',ancora(X(kmin)));
+  // «partenza» va dove non copre la linea né il punto più basso: sopra, sotto o in cima
+  const libero=y=>{
+    if(y<11||y>H-B-2) return false;
+    for(let x=L;x<=L+140;x+=3){   // controlla anche i tratti fra un giorno e l'altro
+      const f=Math.min(n-1,(x-L)/(W-L-Rr)*(n-1)), k=Math.floor(f), k2=Math.min(n-1,k+1);
+      const yy=Y(P[k].v+(P[k2].v-P[k].v)*(f-k));
+      if(yy>y-13&&yy<y+5) return false;
+    }
+    return !(dentro(kmin)&&X(kmin)<L+185&&Math.abs(Y(vmin)+18-y)<14);
+  };
+  const yp=[Y(v0)-9,Y(v0)+17,12,H-B-4].find(libero)||12;
+  svg+=quad(0,'#aaa')+scritta(L,yp,'partenza '+fEUR(v0),'#8a8a8a','start')+quad(n-1,col);
+  if(!stretto) svg+=scritta(X(n-1)+9,Y(vf)+4,fEUR(vf),col,'start','font-weight="700"');
+  svg+=`<g class="pf-cur" style="display:none"><line y1="${T-8}" y2="${H-B}" stroke="#888"/><rect width="8" height="8" fill="#fff"/></g>`;
+  const segno=diff>=0?'+':'−';
+  const pct=v0?` · ${segno}${Math.abs(diff/v0*100).toFixed(1).replace('.',',')}%`:'';
+  const riga=`${segno}${fEUR(Math.abs(diff))}${pct} ${serie.testo}`;
+  box.innerHTML=`<div class="pf-h"><span class="pf-v">${fEUR(vf)}</span><span class="pf-d" style="color:${col}">${riga}</span></div>`
+    +`<svg class="pf-svg" viewBox="0 0 ${W} ${H}" height="${H}">${svg}</svg>`;
+  // toccando o passando sulla linea si legge il valore di quel giorno
+  const el=box.querySelector('svg'), cur=el.querySelector('.pf-cur');
+  const vEl=box.querySelector('.pf-v'), dEl=box.querySelector('.pf-d');
+  const mostra=e=>{
+    const r=el.getBoundingClientRect();
+    const x=(e.clientX-r.left)*W/r.width;
+    const k=Math.max(0,Math.min(n-1,Math.round((x-L)/(W-L-Rr)*(n-1))));
+    cur.style.display='';
+    cur.firstChild.setAttribute('x1',X(k)); cur.firstChild.setAttribute('x2',X(k));
+    cur.lastChild.setAttribute('x',X(k)-4); cur.lastChild.setAttribute('y',Y(P[k].v)-4);
+    vEl.textContent=fEUR(P[k].v); dEl.textContent=perfData(P[k].d,true); dEl.style.color='#8a8a8a';
+  };
+  el.onpointerdown=mostra; el.onpointermove=mostra;
+  el.onpointerleave=()=>{ cur.style.display='none'; vEl.textContent=fEUR(vf); dEl.textContent=riga; dEl.style.color=col; };
+}
+let perfRidis=null;
+window.addEventListener('resize',()=>{
+  clearTimeout(perfRidis);
+  perfRidis=setTimeout(()=>{ const b=document.getElementById('perf-tot'); if(andTab==='tot'&&b&&b.offsetParent) renderPerfTot(perfSerie()); },150);
+});
 
 // ── NUOVO GRAFICO: variazione mese su mese del patrimonio totale ──
 // Variazione mensile su iPhone: 6 mesi per schermata, angoli vivi (23/12/2026)
