@@ -722,12 +722,14 @@ tbody tr:hover td{background:var(--s2);}
   background:none;color:var(--text2);font-family:'Inter',sans-serif;font-size:.78rem;cursor:pointer;}
 .ag-more:hover{color:var(--text);border-color:#555;}
 .ah-scroll{overflow-x:auto;}
-.ah{border-collapse:separate;border-spacing:2px;font-size:.66rem;width:100%;}
-.ah th{color:var(--text3);font-weight:500;font-size:.63rem;padding:1px 2px;white-space:nowrap;text-transform:none;letter-spacing:0;}
-.ah .ah-rn{text-align:right;color:var(--text2);font-size:.7rem;white-space:nowrap;padding-right:6px;max-width:150px;overflow:hidden;text-overflow:ellipsis;}
-.ah td{text-align:center;border-radius:3px;padding:4px 3px;color:#fff;font-variant-numeric:tabular-nums;min-width:30px;}
-.ah-lg{display:flex;align-items:center;gap:.35rem;justify-content:flex-end;font-size:.68rem;color:var(--text3);margin-top:.6rem;}
-.ah-lg i{width:11px;height:11px;border-radius:3px;display:inline-block;}
+.ah{border-collapse:separate;border-spacing:2px;table-layout:fixed;width:100%;font-size:.7rem;}
+.ah th{color:var(--text3);font-weight:400;font-size:.66rem;line-height:1.25;padding:1px 0;text-transform:none;letter-spacing:0;text-align:center;}
+.ah .ah-n{width:88px;text-align:left;position:sticky;left:0;background:var(--s1);z-index:1;}
+.ah .ah-rn{color:var(--text);font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:4px;}
+.ah th,.ah td{border:0;}
+.ah td{text-align:center;height:30px;padding:0;color:#fff;font-variant-numeric:tabular-nums;}
+.ah-nota{font-size:.7rem;color:var(--text3);margin-top:.6rem;line-height:1.5;}
+@media(min-width:721px){.ah .ah-n{width:170px;}}
 .ut-anello{width:190px;height:190px;border-radius:50%;margin:.3rem auto 1rem;position:relative;}
 .ut-centro{position:absolute;inset:36px;border-radius:50%;background:var(--s1);display:flex;flex-direction:column;align-items:center;justify-content:center;}
 .ut-centro b{font-size:1.15rem;}
@@ -1488,11 +1490,11 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
           <button class="ct active" onclick="setAndTab('tot',this)">Patrimonio totale</button>
           <button class="ct" onclick="setAndTab('tipo',this)">Per tipo asset</button>
           <button class="ct" onclick="setAndTab('asset',this)">Per singolo asset</button>
-          <button class="ct" onclick="setAndTab('mappa',this)">Mappa settimanale</button>
+          <button class="ct" onclick="setAndTab('mappa',this)">Mappa mensile</button>
         </div>
       </div>
       <div class="card-bd">
-        <div style="display:flex;justify-content:flex-end;margin-bottom:.7rem">
+        <div id="and-periodi" style="display:flex;justify-content:flex-end;margin-bottom:.7rem">
           <div class="period-row">
             <button class="pb" onclick="setPer(.25,this)">1S</button>
             <button class="pb" onclick="setPer(1,this)">1M</button>
@@ -3991,12 +3993,6 @@ function attachAssetSwipeHandlers(){
 // Qui ogni asset ha il SUO mini-grafico con la SUA scala, così un titolo da 300 €
 // che fa +12% si legge quanto uno da 27.000 €. Direzione data da colore E freccia:
 // il colore non è mai l'unica informazione.
-function serieAsset(dates){
-  return db.assets.map(a=>({a,v:dates.map(d=>valAt(a.id,d))}))
-    .filter(x=>x.v.some(v=>v!==null))
-    .map(x=>({...x, v:x.v.map(v=>v===null?0:v)}))
-    .sort((p,q)=>q.a.eur-p.a.eur);
-}
 // «Per singolo asset»: elenco a sinistra (sotto su iPhone) e un grafico grande,
 // uguale a quello del patrimonio totale. Ogni asset parte dalla sua prima
 // rilevazione: quello comprato dopo non accorcia lo storico degli altri.
@@ -4044,38 +4040,41 @@ function renderAndAsset(){
 // Mappa: una riga per asset, una colonna per settimana, colore = variazione %.
 // Scala divergente (blu sale / arancione scende) con il grigio al centro; il numero
 // nella cella è la percentuale, così il colore non porta l'informazione da solo.
-function settimanali(dates){
-  const out=[]; let last=null;
-  dates.forEach(d=>{
-    if(last===null || (new Date(d)-new Date(last))/86400000>=7){ out.push(d); last=d; }
-  });
-  if(out[out.length-1]!==dates[dates.length-1]) out.push(dates[dates.length-1]);
-  return out;
-}
-function renderAndHeat(dates){
+// Mappa: solo investimenti e crypto, una colonna per mese da Giu 26.
+// La percentuale è il rendimento del mese (rendAsset): acquisti e vendite non
+// contano, altrimenti un versamento sembrerebbe un guadagno.
+function renderAndHeat(){
   const el=document.getElementById('and-heat');
   if(!el) return;
-  const cols=settimanali(dates);
-  if(cols.length<2){ el.innerHTML='<div class="ent-empty">Servono almeno due settimane di rilevazioni nel periodo.</div>'; return; }
-  const righe=serieAsset(cols).filter(x=>x.a.eur>0);
-  const varz=righe.map(x=>x.v.slice(1).map((v,i)=>x.v[i]?((v-x.v[i])/x.v[i]*100):0));
-  // La scala si taglia al 90° percentile, non sul massimo: un singolo evento fuori
-  // scala (ING che entra a 50.000 € = +4.195% in una settimana) schiaccerebbe tutte
-  // le altre celle su un grigio indistinguibile. Gli estremi saturano, e il numero
-  // scritto nella cella resta comunque quello vero.
-  const ord=varz.flat().map(Math.abs).filter(v=>v>0).sort((a,b)=>a-b);
+  const oggi=giornoISO(new Date()), mesi=[];
+  let prima=PERF_BASE, [y,m]=PERF_BASE.split('-').map(Number);
+  for(;;){
+    m++; if(m>12){m=1;y++;}
+    const mk=`${y}-${String(m).padStart(2,'0')}`;
+    if(mk>oggi.slice(0,7)) break;
+    const fine=`${mk}-${String(new Date(y,m,0).getDate()).padStart(2,'0')}`;
+    mesi.push({da:prima,a:fine<oggi?fine:oggi,nome:MESI_IT[m-1],anno:String(y).slice(2)});
+    prima=fine;
+  }
+  const assets=db.assets.filter(a=>(a.tipo==='investimenti'||a.tipo==='crypto')&&a.eur>0).sort((p,q)=>q.eur-p.eur);
+  if(!assets.length||!mesi.length){ el.innerHTML='<div class="ent-empty">Nessun investimento o crypto da mostrare.</div>'; return; }
+  const righe=assets.map(a=>({a,p:mesi.map(k=>valAt(a.id,k.a)===null?null:rendAsset(a,k.da,k.a).pct)}));
+  // La scala si taglia al 90° percentile: un valore fuori scala non spegne gli altri.
+  const ord=righe.flatMap(r=>r.p).filter(v=>v!==null).map(Math.abs).filter(v=>v>=0.5).sort((a,b)=>a-b);
   const mx=Math.max(2,ord.length?ord[Math.floor(ord.length*0.9)]:2);
-  const col=p=>{
-    if(Math.abs(p)<0.05) return '#232323';
-    const a=Math.round(40+Math.min(1,Math.abs(p)/mx)*215).toString(16).padStart(2,'0');
-    return (p>0?'#3987e5':'#d95926')+a;
+  const cella=(v,k)=>{
+    if(v===null) return '<td></td>';
+    const n=Math.round(v), t=Math.abs(v)<0.5?'·':(n>0?'+':'−')+Math.abs(n);
+    const c=Math.abs(v)<0.5?'#232323':`rgba(${v>0?'48,209,88':'255,69,58'},${(0.2+Math.min(1,Math.abs(v)/mx)*0.75).toFixed(2)})`;
+    return `<td style="background:${c}" title="${k.nome} ${k.anno}: ${v>=0?'+':'−'}${Math.abs(v).toFixed(1).replace('.',',')}%">${t}</td>`;
   };
-  const th=cols.slice(1).map(d=>`<th>${fmtDataBreve(d)}</th>`).join('');
-  const body=righe.map((x,r)=>`<tr><th class="ah-rn" title="${esc(x.a.nome)}">${esc(x.a.nome)}</th>`+
-    varz[r].map((p,i)=>`<td style="background:${col(p)}" title="${esc(x.a.nome)} · ${fmtDataBreve(cols[i+1])} — ${p>=0?'+':''}${p.toFixed(1)}%">${Math.abs(p)>=1?(p>=0?'+':'')+p.toFixed(0):'·'}</td>`).join('')+'</tr>').join('');
-  el.innerHTML=`<div class="ah-scroll"><table class="ah"><thead><tr><th></th>${th}</tr></thead><tbody>${body}</tbody></table></div>`
-    +`<div class="ah-lg"><span>scende</span><i style="background:#d95926"></i><i style="background:#d9592688"></i><i style="background:#232323"></i><i style="background:#3987e588"></i><i style="background:#3987e5"></i><span>sale</span>`
-    +`<span style="margin-left:.8rem">· = meno dell'1%</span></div>`;
+  const stretto=window.matchMedia('(max-width:720px)').matches;
+  el.innerHTML=`<div class="ah-scroll"><table class="ah" style="min-width:${(stretto?88:170)+mesi.length*(stretto?31:34)}px"><thead><tr><th class="ah-n"></th>`
+    +mesi.map(k=>`<th>${k.nome}<br>${k.anno}</th>`).join('')+'</tr></thead><tbody>'
+    +righe.map(r=>`<tr><th class="ah-n ah-rn" title="${esc(r.a.nome)}">${esc(r.a.nome)}</th>${r.p.map((v,i)=>cella(v,mesi[i])).join('')}</tr>`).join('')
+    +'</tbody></table></div><div class="ah-nota">Rendimento % di ogni mese, senza contare acquisti e vendite. · = sotto lo 0,5%.</div>';
+  const sc=el.firstElementChild;
+  sc.scrollLeft=sc.scrollWidth;
 }
 
 
@@ -5857,11 +5856,6 @@ function perTaglio(){
   return giornoISO(c);
 }
 function giornoISO(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
-function getFilteredSnaps(){
-  let snaps=[...db.snapshots];
-  if(period){ const cs=perTaglio(); snaps=snaps.filter(s=>s.date>=cs); }
-  return snaps;
-}
 function valAt(assetId,d){
   const rel=db.snapshots.filter(s=>s.assetId===assetId&&s.date<=d);
   return rel.length?rel[rel.length-1].eur:null;
@@ -5909,14 +5903,6 @@ function renderAnd(){
   // mostra ogni asset da sola e non ha bisogno di nasconderne nessuno.
   document.getElementById('at-wrap').style.display='none';
 
-  const snaps=getFilteredSnaps();
-  let dates=[...new Set(snaps.map(s=>s.date))].sort();
-
-  // Fix: scarta le date in cui non tutti gli asset hanno ancora uno snapshot,
-  // altrimenti quelli mancanti valgono 0 e la linea mostra crolli inesistenti.
-  const cov=coverageStart();
-  if(cov) dates=dates.filter(d=>d>=cov);
-
   const serie=perfSerie();
   renderAndKpi(serie);
 
@@ -5932,8 +5918,10 @@ function renderAnd(){
   document.getElementById('and-grid').style.display=elenco?'':'none';
   if(!elenco) document.getElementById('and-grid').innerHTML='';
   document.getElementById('and-heat').style.display=(andTab==='mappa')?'':'none';
+  // la mappa è sempre per mesi: i pulsanti del periodo lì non servono
+  document.getElementById('and-periodi').style.display=(andTab==='mappa')?'none':'flex';
   if(elenco) renderAndAsset();
-  else if(andTab==='mappa') renderAndHeat(dates);
+  else if(andTab==='mappa') renderAndHeat();
   else renderPerfTot(serie);
   renderDelta();
   renderRend();
