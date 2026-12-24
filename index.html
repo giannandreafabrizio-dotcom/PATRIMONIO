@@ -1428,6 +1428,10 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
       <div id="us-risp"></div>
     </div>
   </div>
+  <div class="card" id="us-gioco-card" style="display:none;margin-top:1rem;border-radius:0">
+    <div class="card-hd"><h3>Gioco: vinto e speso</h3></div>
+    <div class="card-bd"><div id="us-gioco"></div></div>
+  </div>
 </div>
 
 <!-- ANDAMENTO -->
@@ -4037,6 +4041,7 @@ function serieRisparmio(anno){
 function setUsCat(i){ usCat=usCatOpts[i]||''; renderUscite(); }
 function toggleUsGrid(){ usGridAll=!usGridAll; renderUscite(); }
 function renderUscite(){
+  renderUsGioco();
   const cats=usciteCategorie();
   usCatOpts=['',...cats];
   if(usCat && !cats.includes(usCat)) usCat='';
@@ -4231,6 +4236,34 @@ function renderUsRisp(anni){
     +righe.map(x=>usRispVista==='anni'
       ? `<div class="ur-anno" style="margin-bottom:.8rem"><div style="display:flex;justify-content:space-between;font-size:.82rem;margin-bottom:.25rem"><span>${x.n}</span><b>${segno(x.v)}</b></div>${barra(x)}<div style="font-size:.68rem;color:var(--text3);margin-top:.25rem">entrate ${fEUR(x.e)} · uscite ${fEUR(x.u)}</div></div>`
       : `<div class="ur-mese" style="display:grid;grid-template-columns:2.2rem minmax(0,1fr) 5.2rem;gap:.6rem;align-items:center;padding:.3rem 0;font-size:.8rem"><span>${x.n.slice(0,3)}</span><span>${barra(x)}</span><span style="text-align:right;white-space:nowrap">${segno(x.v)}</span></div>`).join('');
+}
+
+// ── Gioco: vinto e speso ──
+// Si deduce dai movimenti (categorie "Gioco d'azzardo" e "Vincita"), niente di salvato.
+let usGiocoVista='mesi';
+function setUsGiocoVista(v){ usGiocoVista=v; renderUsGioco(); }
+function renderUsGioco(){
+  const box=document.getElementById('us-gioco-card'), el=document.getElementById('us-gioco');
+  if(!box||!el) return;
+  const mov=db.movimenti.filter(m=>(m.tipo==='uscita'&&m.cat==="Gioco d'azzardo")||(m.tipo==='entrata'&&m.cat==='Vincita'));
+  box.style.display=mov.length?'':'none';
+  if(!mov.length) return;
+  const anni=[...new Set(mov.map(m=>m.data.slice(0,4)))].sort().reverse();
+  const annoCorr=today().slice(0,4), anno=usAnno||(anni.includes(annoCorr)?annoCorr:anni[0]);
+  const conta=pref=>mov.filter(m=>m.data.startsWith(pref)).reduce((t,m)=>{ t[m.tipo==='uscita'?'u':'e']+=m.importo; return t; },{u:0,e:0});
+  const chiavi=usGiocoVista==='anni'?anni:[...new Set(mov.filter(m=>m.data.startsWith(anno)).map(m=>m.data.slice(0,7)))].sort().reverse();
+  const righe=chiavi.map(k=>({n:k.length===4?k:MESI_IT[+k.slice(5)-1]+' '+k.slice(2,4),...conta(k)}));
+  const tot=righe.reduce((t,x)=>({u:t.u+x.u,e:t.e+x.e}),{u:0,e:0}), saldo=tot.e-tot.u;
+  const segno=n=>(n>0.004?'+':n<-0.004?'−':'')+fEUR(Math.abs(n));
+  const colore=n=>n<-0.004?'var(--red)':n>0.004?'var(--green)':'var(--text2)';
+  const btn=(v,l)=>`<button type="button" class="mv-chip${usGiocoVista===v?' sel':''}" style="border-radius:0" aria-pressed="${usGiocoVista===v}" onclick="setUsGiocoVista('${v}')">${l}</button>`;
+  const riga=(a,b,c,d,st='')=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) 5rem 5rem 5.4rem;gap:.4rem;padding:.5rem 0;border-top:1px solid var(--border);font-size:.8rem;text-align:right;white-space:nowrap;${st}"><span style="text-align:left">${a}</span><span>${b}</span><span>${c}</span><span>${d}</span></div>`;
+  el.innerHTML=`<div style="display:flex;gap:.4rem;margin-bottom:.8rem">${btn('mesi','Mesi')}${btn('anni','Anni')}</div>
+    <div style="font-size:.75rem;color:var(--text2)">${usGiocoVista==='anni'?'Saldo in tutti gli anni':'Saldo del '+anno}</div>
+    <div style="font-size:1.5rem;font-weight:700;color:${colore(saldo)}">${segno(saldo)}</div>`
+    +(tot.u?`<div style="font-size:.75rem;color:var(--text2);margin-bottom:.8rem">Ogni 100 € giocati ne sono tornati ${Math.round(tot.e/tot.u*100)}</div>`:'<div style="margin-bottom:.8rem"></div>')
+    +riga('','Speso','Vinto','Saldo','color:var(--text3);font-size:.68rem')
+    +righe.map(x=>riga(x.n,fEUR(x.u),fEUR(x.e),`<b style="color:${colore(x.e-x.u)}">${segno(x.e-x.u)}</b>`)).join('');
 }
 
 // ══ ENTRATE ══
