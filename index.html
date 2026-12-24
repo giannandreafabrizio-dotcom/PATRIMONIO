@@ -431,8 +431,35 @@ tbody tr:hover td{background:var(--s2);}
   .sm-az{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem;padding:0 .85rem .7rem;}
   .sm-az button{min-height:38px;padding:0 .9rem;border-radius:0;border:1px solid var(--border);background:var(--s2);color:var(--text);font-family:inherit;font-size:.8rem;cursor:pointer;}
   .sm-az button.p{background:rgba(48,209,88,.14);border-color:var(--green);color:var(--green);font-weight:600;}
+  .sm-az a{display:flex;align-items:center;min-height:38px;padding:0 1.2rem;border:1px solid var(--border);background:var(--s2);color:var(--text);font-size:.8rem;text-decoration:none;}
+  .dm-info{font-size:.72rem;color:var(--text3);line-height:1.6;padding:0 .85rem .6rem;}
   .sm-az button.d{border-color:var(--orange);color:var(--orange);}
   .sm-piu{display:block;width:100%;min-height:44px;background:none;border:none;color:#0a84ff;font-family:inherit;font-size:.8rem;cursor:pointer;}
+}
+
+/* Documenti su iPhone: elenco compatto, angoli vivi (24/12/2026) */
+@media(max-width:720px){
+  #page-documenti.active{display:flex;flex-direction:column;}
+  #page-documenti .page-hd p,#page-documenti .doc-summary{display:none;}
+  #page-documenti .page-hd .btn{width:100%;min-height:44px;justify-content:center;border-radius:0;}
+  #page-documenti #doc-pack{order:2;margin-top:1.1rem;}
+  #page-documenti .miss-box,#page-documenti .pack-box{border-radius:0;margin-bottom:.7rem;}
+  #page-documenti .miss-sub,#page-documenti .pack-sub{display:none;}
+  #page-documenti .miss-hd{cursor:pointer;}
+  #page-documenti .miss-tit::after{content:' ▾';}
+  #page-documenti .miss-box .miss-rows{display:none;}
+  #page-documenti .miss-box.aperto .miss-rows{display:flex;}
+  #page-documenti .miss-row,#page-documenti .miss-row button{border-radius:0;}
+  #page-documenti .miss-row button{min-height:36px;margin-left:auto;}
+  #page-documenti .pack-box .miss-hd{cursor:default;}
+  #page-documenti .pack-box .btn{border-radius:0;}
+  #page-documenti .doc-filters{display:block;margin-bottom:0;}
+  #page-documenti .doc-list{display:block;}
+  .dm-seg{display:grid;grid-template-columns:1fr 1fr 1fr;border:1px solid var(--border);}
+  .dm-seg button{min-height:40px;background:none;border:none;color:var(--text3);font-family:inherit;font-size:.82rem;font-weight:600;cursor:pointer;}
+  .dm-seg button.on{background:var(--s3);color:var(--text);}
+  .dm-pan{display:flex;flex-wrap:wrap;gap:.4rem;padding:.6rem 0 0;}
+  #page-documenti .dm-pan .doc-fbtn{border-radius:0;min-height:38px;}
 }
 
 /* Movimenti — righe swipeabili stile iOS Mail (solo mobile) */
@@ -7410,7 +7437,7 @@ function renderDocMissing(){
        <button onclick="allegaRicevutaA('${x.movId}','${esc(x.nome).replace(/'/g,"&#39;")}')">📎 Allega</button>
      </div>`).join('');
   box.innerHTML=`<div class="miss-box">
-    <div class="miss-hd">
+    <div class="miss-hd" onclick="this.parentNode.classList.toggle('aperto')">
       <div>
         <div class="miss-tit">⚠ ${arr.length} pagament${arr.length===1?'o':'i'} senza ricevuta</div>
         <div class="miss-sub">Scadenze che hai segnato come pagate ma di cui non hai archiviato il documento. Se non ce l'hai più, va bene così: serve solo a non crederti coperto quando non lo sei.</div>
@@ -7540,6 +7567,58 @@ function setDocFiltroTipo(t){ docFiltroTipo=(docFiltroTipo===t)?'':t; renderDocu
 function toggleDocDet(){ docFiltroDet=!docFiltroDet; renderDocumenti(); }
 function setDocFiltroAnno(v){ docFiltroAnno=v; renderDocumenti(); }
 function setDocFiltroStato(s){ docFiltroStato=(docFiltroStato===s)?'':s; renderDocumenti(); }
+// Su iPhone (24/12/2026): tre pulsanti al posto della fila di filtri, righe compatte
+// divise per anno, con in cima ciò che va rinnovato. Il tocco apre Apri / Modifica.
+let dmAperto=null, dmFiltri=false;
+function toccaDoc(id){ dmAperto=dmAperto===id?null:id; renderDocumenti(); }
+function toggleDocFiltri(){ dmFiltri=!dmFiltri; renderDocumenti(); }
+function azzeraDocFiltri(){ docFiltroTipo=docFiltroAnno=docFiltroStato=''; docFiltroDet=false; dmFiltri=false; renderDocumenti(); }
+function dmData(iso){
+  if(!iso) return '—';
+  const [y,m,d]=iso.split('-');
+  return `${+d} ${['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'][m-1]}`;
+}
+function renderDocMobile(list,f){
+  const n=[docFiltroTipo,docFiltroAnno,docFiltroStato].filter(Boolean).length;
+  const nulla=!n&&!docFiltroDet;
+  if(f&&f.innerHTML) f.innerHTML=`<div class="dm-seg">
+      <button type="button" class="${nulla?'on':''}" onclick="azzeraDocFiltri()">Tutti</button>
+      <button type="button" class="${docFiltroDet?'on':''}" onclick="toggleDocDet()">🧾 730</button>
+      <button type="button" class="${n||dmFiltri?'on':''}" onclick="toggleDocFiltri()" aria-expanded="${dmFiltri}">Filtri${n?' · '+n:''}</button>
+    </div>${dmFiltri?`<div class="dm-pan">${f.innerHTML}</div>`:''}`;
+  const arr=docFiltrati();
+  if(!arr.length){ list.innerHTML=`<div class="doc-empty">Nessun documento con questi filtri.</div>`; return; }
+  const riga=d=>{
+    const rif=docRifLabel(d), sc=statoScadenzaDoc(d), aperto=dmAperto===d.id;
+    const m=d.rif&&d.rif.tipo==='movimento'?db.movimenti.find(x=>x.id===d.rif.id):null;
+    let sub=`<small>${dmData(d.data)}${sc&&sc.urg&&d.data?' '+d.data.slice(2,4):''} · ${esc(d.tipoDoc||'Altro')}${d.detraibile?' · 🧾 730':''}</small>`;
+    if(sc&&sc.urg) sub+=`<small class="disd">⏳ ${esc(sc.txt)}</small>`;
+    if(rif&&!rif.ok) sub+=`<small class="disd">⚠ ${esc(rif.txt)}</small>`;
+    if(daButtare(d)) sub+=`<small>🗑 puoi buttarlo</small>`;
+    let piu='';
+    if(aperto){
+      const fino=conservaFinoA(d), info=[];
+      if(rif&&rif.ok) info.push(esc(rif.txt));
+      if(sc&&!sc.urg) info.push(esc(sc.txt));
+      else if(!sc&&!daButtare(d)) info.push(fino?'conserva fino al '+fScadDate(fino):'da conservare sempre');
+      if(d.size) info.push(fBytes(d.size));
+      if(d.note) info.push(esc(d.note));
+      piu=`<div class="dm-info">${info.join('<br>')}</div><div class="sm-az">
+        <a href="${esc(d.url||'#')}" target="_blank" rel="noopener">Apri</a>
+        <button type="button" onclick="openDoc('${d.id}')">✎ Modifica</button></div>`;
+    }
+    return `<div class="sm-r"><button type="button" class="sm-riga" onclick="toccaDoc('${d.id}')" aria-expanded="${aperto}">
+      <span aria-hidden="true">${docIcona(d.tipoDoc)}</span><span class="sm-n">${esc(d.nome)}${sub}</span>
+      ${m?`<span class="sm-imp">${fImp(m.importo)}</span>`:''}</button>${piu}</div>`;
+  };
+  const urg=d=>{const x=statoScadenzaDoc(d);return !!(x&&x.urg);};
+  const blocco=(t,a)=>a.length?`<div class="sm-h"><span>${t}</span></div><div class="sm-box">${a.map(riga).join('')}</div>`:'';
+  const resto=arr.filter(d=>!urg(d));
+  const anni=[...new Set(resto.map(d=>(d.data||'').slice(0,4)))];
+  list.innerHTML=blocco('Da rinnovare',arr.filter(urg))
+    +anni.map(y=>blocco(y||'Senza data',resto.filter(d=>(d.data||'').slice(0,4)===y))).join('');
+}
+
 function renderDocumenti(){
   const list=document.getElementById('doc-list'); if(!list) return;
   const tutti=db.documenti||[];
@@ -7589,6 +7668,7 @@ function renderDocumenti(){
       <span style="color:var(--text3);font-size:.74rem">I file finiscono in una cartella privata del tuo Google Drive: qui resta solo la scheda che li collega ai tuoi soldi.</span></div>`;
     return;
   }
+  if(window.matchMedia('(max-width:720px)').matches){ renderDocMobile(list,f); return; }
   const arr=docFiltrati();
   if(!arr.length){ list.innerHTML=`<div class="doc-empty">Nessun documento con questi filtri.</div>`; return; }
 
