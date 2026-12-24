@@ -626,7 +626,7 @@ tbody tr:hover td{background:var(--s2);}
 }
 
 @media(max-width:720px){
-  .shell{flex-direction:column;height:auto;}
+  .shell{flex-direction:column;height:auto;overflow:visible;}
   aside{width:100%;min-width:unset;border-right:none;border-bottom:1px solid var(--border);}
   nav{display:flex;flex-wrap:wrap;gap:3px;padding:.5rem;}
   .nav-item{width:auto;padding:.36rem .62rem;font-size:.75rem;}
@@ -1083,6 +1083,25 @@ html.locked body>*:not(#lock){opacity:0!important;pointer-events:none!important;
 .pv-t{display:flex;justify-content:space-between;align-items:baseline;font-size:.9rem;}
 .pv-t b{font-size:1.15rem;}
 .pv svg{width:100%;display:block;}
+@media(max-width:720px){
+  aside{display:grid;grid-template-columns:1fr auto;align-items:center;}
+  .brand{padding:.65rem .9rem .5rem;border-bottom:none;}
+  .brand p{display:none;}
+  .sr-open{width:40px;height:36px;justify-content:center;margin:.4rem .5rem 0 0;padding:0;border-radius:0;}
+  .sr-open span{display:none;}
+  .sr-open svg{width:17px;height:17px;}
+  nav{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:.35rem .5rem .5rem;}
+  nav .nav-item,.nav-altro{flex-direction:column;justify-content:center;align-items:center;gap:3px;width:auto;margin:0;padding:.45rem 0;border:none;border-radius:0;background:none;color:var(--text2);font:inherit;font-size:.68rem;order:6;cursor:pointer;}
+  nav .nav-item svg,.nav-altro svg{width:18px;height:18px;}
+  nav .nav-item.active{background:var(--s3);color:var(--text);}
+  nav .nav-item:first-child{order:1;} nav .nav-item:nth-child(3){order:2;} nav .nav-item:nth-child(4){order:3;} nav .nav-item:nth-child(2){order:4;} .nav-altro{order:5;}
+  nav:not(.aperto) .nav-item:nth-child(n+5){display:none;}
+  nav.aperto .nav-altro,nav:has(.nav-item:nth-child(n+5).active) .nav-altro{background:var(--s3);color:var(--text);}
+}
+.nav-altro{display:none;}
+@media(max-width:720px){
+  .nav-altro{display:flex;}
+}
 </style>
 <script>
 // Prima di disegnare qualunque cosa: se il blocco è attivo la pagina nasce coperta.
@@ -1143,6 +1162,9 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
     </button>
     <button class="nav-item" onclick="goTo('impostazioni',this)">
       <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>Impostazioni
+    </button>
+    <button type="button" class="nav-altro" onclick="this.parentNode.classList.toggle('aperto')">
+      <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>Altro</span>
     </button>
   </nav>
   <div class="aside-foot">
@@ -2783,6 +2805,8 @@ function goTo(name,btn){
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
   btn.classList.add('active');
+  const alt=document.querySelector('.nav-altro');
+  if(alt){ alt.parentNode.classList.remove('aperto'); alt.querySelector('span').textContent=[...document.querySelectorAll('.nav-item')].indexOf(btn)>3?btn.textContent.trim():'Altro'; }
   if(name==='dashboard') renderDash();
   if(name==='asset') renderAsset();
   if(name==='movimenti') renderMov();
