@@ -462,6 +462,27 @@ tbody tr:hover td{background:var(--s2);}
   #page-documenti .dm-pan .doc-fbtn{border-radius:0;min-height:38px;}
 }
 
+/* Viaggi su iPhone: una riga per viaggio, angoli vivi (24/12/2026) */
+@media(max-width:720px){
+  #page-viaggi.active{display:flex;flex-direction:column;}
+  #page-viaggi .page-hd p{display:none;}
+  #page-viaggi .page-hd{display:contents;}
+  #page-viaggi .page-hd h2{margin-bottom:1rem;}
+  #page-viaggi .page-hd .btn{order:2;min-height:44px;justify-content:center;border-radius:0;margin-top:1.2rem;}
+  #page-viaggi .filters select{width:100%;min-height:40px;border-radius:0;}
+  #page-viaggi .vg-summary,#page-viaggi .vg-list{display:block;margin:0;}
+  .vm-barra{display:flex;height:4px;margin:0 .85rem .7rem;background:var(--s2);}
+  .vm-barra span{display:block;height:100%;}
+  .vm-voce{display:flex;align-items:center;gap:.5rem;padding:.25rem .85rem;font-size:.8rem;color:var(--text2);}
+  .vm-voce i{width:8px;height:8px;flex-shrink:0;}
+  .vm-voce span{flex:1;}
+  .vm-voce b{color:var(--text);font-weight:600;}
+  .vm-voce small{width:2.6rem;text-align:right;color:var(--text3);}
+  #page-viaggi .vg-renbox{margin:0 .85rem .7rem;flex-wrap:wrap;}
+  #page-viaggi .vg-renbox input{flex-basis:100%;min-height:40px;border-radius:0;}
+  #page-viaggi .vg-renbox .btn{border-radius:0;}
+}
+
 /* Movimenti — righe swipeabili stile iOS Mail (solo mobile) */
 .mov-list{display:none;}
 .mov-row-wrap{position:relative;border-radius:12px;overflow:hidden;margin-bottom:7px;touch-action:pan-y;}
@@ -4861,6 +4882,42 @@ function coloriVoci(nomi){
   });
 }
 
+// Su iPhone (24/12/2026): una riga per viaggio con la barra delle categorie; il tocco
+// apre il dettaglio. L'archivio resta un blocco a parte, fuori dai conteggi.
+let vmAperto;
+function toccaViaggio(k){ vmAperto=vmAperto===k?null:k; renderViaggi(); }
+function renderViaggiMobile(rep,arch){
+  vgStIds=arch.map(v=>v.id);
+  if(vmAperto===undefined) vmAperto=rep.length?'v:'+rep[0].nome:null;
+  const scheda=(k,tocco,nome,sotto,tot,voci,piu)=>{
+    const col=coloriVoci(voci.map(c=>c.lbl)), somma=voci.reduce((s,c)=>s+c.imp,0), aperto=vmAperto===k;
+    return `<div class="sm-r"><button type="button" class="sm-riga" onclick="${tocco}" aria-expanded="${aperto}">
+        <span class="sm-n">${nome}<small>${sotto}</small></span><span class="sm-imp">${fEUR(tot)}</span></button>
+      <div class="vm-barra">${voci.map((c,j)=>`<span style="width:${(somma>0?Math.max(0,c.imp)/somma*100:0).toFixed(2)}%;background:${col[j]}"></span>`).join('')}</div>
+      ${aperto?voci.map((c,j)=>`<div class="vm-voce"><i style="background:${col[j]}"></i><span>${esc(c.lbl)}</span><b>${fEUR(c.imp)}</b><small>${somma>0?(c.imp/somma*100).toFixed(0):0}%</small></div>`).join('')+piu:''}</div>`;
+  };
+  const blocco=(t,tot,righe)=>righe.length?`<div class="sm-h"><span>${t}</span><span>${fEUR(tot)}</span></div><div class="sm-box">${righe.join('')}</div>`:'';
+  document.getElementById('vg-list').innerHTML=blocco(
+    rep.length===1?'1 viaggio':rep.length+' viaggi', rep.reduce((s,r)=>s+r.netto,0),
+    rep.map((r,i)=>scheda('v:'+r.nome,`toccaViaggio('v:'+vgRepNomi[${i}])`,'✈ '+esc(r.nome),
+      `${fmtPeriodo(r.dal,r.al)} · ${r.nMov} moviment${r.nMov===1?'o':'i'}`, r.netto,
+      r.perCat.map(c=>({lbl:c.cat,imp:c.tot})),
+      `${r.rimborsi?`<div class="dm-info">Speso ${fEUR(r.speso)} − rimborsi ${fEUR(r.rimborsi)}</div>`:''}
+      <div class="sm-az"><button type="button" onclick="apriMovimentiViaggio(${i})">Movimenti →</button>
+        <button type="button" onclick="rinominaViaggio(${i})">✏ Rinomina</button></div>
+      <div class="vg-renbox" id="vg-ren-${i}" style="display:none">
+        <input maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Nuovo nome del viaggio" onkeydown="if(event.key==='Enter'){event.preventDefault();confermaRinomina(${i});}">
+        <button type="button" class="btn btn-p btn-sm" onclick="confermaRinomina(${i})">Rinomina</button>
+        <button type="button" class="btn btn-g btn-sm" onclick="annullaRinomina(${i})">Annulla</button>
+      </div>`)));
+  document.getElementById('vg-archivio').innerHTML=blocco(
+    'Archivio · fuori dai conteggi', arch.reduce((s,v)=>s+totVoci(v),0),
+    arch.map((v,i)=>scheda('s:'+v.id,`toccaViaggio('s:'+vgStIds[${i}])`,'✈ '+esc(v.nome),
+      `${v.anno}${v.note?' · '+esc(v.note):''}`, totVoci(v), [...v.voci].sort((a,b)=>b.imp-a.imp),
+      `<div class="sm-az"><button type="button" onclick="openViagStorico(vgStIds[${i}])">✎ Modifica</button></div>`)));
+  document.getElementById('vg-summary').innerHTML='';
+}
+
 function renderViaggi(){
   const tutti=viaggiReport();
   const anni=[...new Set([...tutti.map(r=>r.dal.slice(0,4)),...(db.viaggiStorici||[]).map(v=>String(v.anno))])].sort().reverse();
@@ -4873,6 +4930,11 @@ function renderViaggi(){
   const rep=anno?tutti.filter(r=>r.dal.slice(0,4)===anno):tutti;
   vgRepNomi=rep.map(r=>r.nome);
 
+  if(window.matchMedia('(max-width:720px)').matches){
+    const arch=viagStoriciOrd().filter(v=>!anno||String(v.anno)===anno);
+    if(rep.length||arch.length){ renderViaggiMobile(rep,arch); return; }
+  }
+  document.getElementById('vg-archivio').innerHTML='';
   const totNetto=rep.reduce((s,r)=>s+r.netto,0);
   document.getElementById('vg-summary').innerHTML=rep.length?[
     `<div class="vg-chip">${rep.length} viagg${rep.length===1?'io':'i'}${anno?' nel '+anno:''}</div>`,
