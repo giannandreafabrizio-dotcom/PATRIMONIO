@@ -601,6 +601,29 @@ tbody tr:hover td{background:var(--s2);}
 .set-step{display:flex;gap:.65rem;align-items:flex-start;font-size:.8rem;color:#c7c7cc;line-height:1.5;}
 .set-step .n{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.08);color:#8e8e93;font-size:.68rem;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px;}
 .set-note{margin-top:.9rem;padding-top:.9rem;border-top:0.5px solid rgba(255,255,255,.07);font-size:.76rem;color:#8e8e93;line-height:1.6;}
+/* Impostazioni su iPhone: sincronizzazione in vista, il resto si apre al tocco (24/12/2026) */
+@media(max-width:720px){
+  #page-impostazioni.active{display:flex;flex-direction:column;}
+  #page-impostazioni .page-hd p,#page-impostazioni .card-iphone{display:none;}
+  #page-impostazioni .set-row2{display:contents;}
+  #page-impostazioni .page-hd{order:-2;margin-bottom:1rem;}
+  #page-impostazioni .card{border-radius:0;margin:0 0 -1px;background:var(--s1);border:1px solid var(--border);backdrop-filter:none;-webkit-backdrop-filter:none;}
+  #page-impostazioni .card-sync{order:-1;margin-bottom:1.2rem;}
+  #page-impostazioni .card-hd{padding:.75rem .85rem;min-height:56px;display:flex;align-items:center;cursor:pointer;}
+  #page-impostazioni .card-hd h3{width:100%;margin:0;}
+  #page-impostazioni .card:not(.card-sync) .card-hd h3::after{content:'▾';margin-left:auto;color:var(--text3);}
+  #page-impostazioni .card.aperta .card-hd h3::after{content:'▴';}
+  #page-impostazioni .card-sync .card-hd{cursor:default;}
+  #page-impostazioni .card:not(.card-sync):not(.aperta) .card-bd{display:none;}
+  /* senza indirizzo dello script la connessione resta aperta */
+  #page-impostazioni .card-conn:has(#cfg-url:placeholder-shown) .card-bd{display:block!important;}
+  #page-impostazioni .card-bd{padding:.9rem .85rem;}
+  #page-impostazioni .set-chip{border-radius:0;}
+  #page-impostazioni .btn,#page-impostazioni .fg input{border-radius:0;min-height:42px;justify-content:center;}
+  #page-impostazioni .fr{grid-template-columns:1fr 1fr!important;}
+  #page-impostazioni .set-actions{display:grid;grid-template-columns:1fr 1fr;}
+  #page-impostazioni .set-actions .btn-sync{grid-column:1/-1;}
+}
 
 @media(max-width:720px){
   .shell{flex-direction:column;height:auto;}
@@ -1470,7 +1493,7 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
 <div class="page" id="page-impostazioni">
   <div class="page-hd"><div><h2>Impostazioni</h2><p>Configurazione Google Sheets</p></div></div>
 
-  <div class="card">
+  <div class="card card-conn">
     <div class="card-hd"><h3><span class="set-chip" style="background:rgba(45,212,191,.16);color:#2dd4bf">🔗</span>Connessione Google Sheets</h3></div>
     <div class="card-bd">
       <div class="set-hint">Incolla l'URL dello script Apps Script (inizia con <code>script.google.com/macros/s/...</code>).</div>
@@ -1521,7 +1544,7 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
   </div>
 
   <div class="set-row2">
-  <div class="card">
+  <div class="card card-sync">
     <div class="card-hd"><h3><span class="set-chip" style="background:rgba(48,209,88,.16);color:#30d158">☁️</span>Sincronizzazione</h3></div>
     <div class="card-bd">
       <div class="set-stats" id="sync-status-box">Caricamento...</div>
@@ -1534,7 +1557,7 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
     </div>
   </div>
 
-  <div class="card">
+  <div class="card card-iphone">
     <div class="card-hd"><h3><span class="set-chip" style="background:rgba(56,145,255,.16);color:#3891ff">📱</span>Come usare su iPhone</h3></div>
     <div class="card-bd">
       <div class="set-steps">
@@ -2077,6 +2100,11 @@ window.addEventListener('keydown', e=>{ if(appBloccata() && !(e.target.closest &
 let lastSync = null;
 let syncOk = false;
 
+// Impostazioni su iPhone: il titolo di ogni riquadro lo apre e lo chiude
+document.addEventListener('click',e=>{
+  const h=e.target.closest('#page-impostazioni .card:not(.card-sync) > .card-hd');
+  if(h && window.matchMedia('(max-width:720px)').matches) h.parentNode.classList.toggle('aperta');
+});
 function setSyncStatus(ok, msg){
   syncOk = ok;
   lastSync = new Date();
