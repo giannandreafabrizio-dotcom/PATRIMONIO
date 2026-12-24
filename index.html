@@ -2521,6 +2521,7 @@ let clRepNomi=[];         // nomi dei clienti mostrati nel report, indicizzati p
 let entCat='', entAnno='', entCatOpts=[];
 let entAnnoSel=null;   // null = non ancora scelto a mano: si apre sull'anno in corso   // filtri della pagina Entrate
 let andGridAll=false;     // iPhone: true = elenco asset esteso a tutti
+let andSelTipo=null;      // tipo mostrato nel grafico «Per tipo asset»
 let andSel=null;          // asset mostrato nel grafico «Per singolo asset»
 let eViagSt=null, vsVoci=[], vgStIds=[];   // modale viaggio storico
 let eEntSt=null, esMesi=[], entFonte='full';   // archivio entrate: 'full' = quaderno + app
@@ -4000,33 +4001,41 @@ function serieAsset(dates){
 // uguale a quello del patrimonio totale. Ogni asset parte dalla sua prima
 // rilevazione: quello comprato dopo non accorcia lo storico degli altri.
 const AS_PRIMI=5;
+// «Per tipo asset» usa la stessa vista: una voce per tipo, con la somma dei suoi asset.
 function renderAndAsset(){
   const el=document.getElementById('and-grid');
   if(!el) return;
-  const righe=db.assets.map(a=>({a,serie:perfSerie(a)})).filter(x=>x.serie).sort((p,q)=>q.a.eur-p.a.eur);
+  const perTipo=andTab==='tipo';
+  const voci=perTipo
+    ?['liquidita','investimenti','crypto','wallet','altro'].map(t=>{
+        const suoi=db.assets.filter(a=>a.tipo===t);
+        return suoi.length?{id:t,nome:TLABELS[t],eur:suoi.reduce((s,a)=>s+a.eur,0),serie:perfSerie(suoi)}:null;
+      }).filter(Boolean)
+    :db.assets.map(a=>({id:a.id,nome:a.nome,eur:a.eur,serie:perfSerie(a)}));
+  const righe=voci.filter(x=>x.serie).sort((p,q)=>q.eur-p.eur);
   if(!righe.length){ el.innerHTML='<div class="ent-empty">Aggiungi asset per visualizzare</div>'; return; }
-  let sel=righe.find(x=>x.a.id===andSel);
-  if(!sel){ sel=righe[0]; andSel=sel.a.id; }
+  const sel=righe.find(x=>x.id===(perTipo?andSelTipo:andSel))||righe[0];
+  if(perTipo) andSelTipo=sel.id; else andSel=sel.id;
   const stretto=window.matchMedia('(max-width:720px)').matches;
   let mostra=righe;
   if(stretto&&!andGridAll&&righe.length>AS_PRIMI){
     mostra=righe.slice(0,AS_PRIMI);
     if(!mostra.includes(sel)) mostra.push(sel);
   }
-  const voce=({a,serie})=>{
+  const voce=({id,nome,eur,serie})=>{
     const v0=serie.punti[0].v, vf=serie.punti[serie.punti.length-1].v;
     const p=v0?(vf-v0)/v0*100:null;
     const t=p===null?'—':(Math.abs(p)<0.05?'0,0%':(p>0?'▲ ':'▼ ')+Math.abs(p).toFixed(1).replace('.',',')+'%');
     const c=(p===null||Math.abs(p)<0.05)?'var(--text3)':(p>0?'#30d158':'#ff453a');
-    return `<button type="button" class="as-li${a.id===andSel?' sel':''}" data-id="${esc(a.id)}"><span><b>${esc(a.nome)}</b><small>${fEUR(a.eur)}</small></span><span class="as-pc" style="color:${c}">${t}</span></button>`;
+    return `<button type="button" class="as-li${id===sel.id?' sel':''}" data-id="${esc(id)}"><span><b>${esc(nome)}</b><small>${fEUR(eur)}</small></span><span class="as-pc" style="color:${c}">${t}</span></button>`;
   };
   const vecchio=el.querySelector('.as-list'), scorr=vecchio?vecchio.scrollTop:0;
-  el.innerHTML=`<div class="as-wrap"><div class="as-ch"><div class="as-nome">${esc(sel.a.nome)}</div><div id="as-graf"></div></div><div class="as-list">`
+  el.innerHTML=`<div class="as-wrap"><div class="as-ch"><div class="as-nome">${esc(sel.nome)}</div><div id="as-graf"></div></div><div class="as-list">`
     +mostra.map(voce).join('')
     +(stretto&&righe.length>AS_PRIMI?`<button type="button" class="as-li as-tutti">${andGridAll?'Mostra meno':'Mostra tutti ('+righe.length+')'}</button>`:'')
     +'</div></div>';
   el.querySelector('.as-list').scrollTop=scorr;
-  el.querySelectorAll('.as-li[data-id]').forEach(b=>b.onclick=()=>{ andSel=b.dataset.id; renderAndAsset(); });
+  el.querySelectorAll('.as-li[data-id]').forEach(b=>b.onclick=()=>{ if(perTipo) andSelTipo=b.dataset.id; else andSel=b.dataset.id; renderAndAsset(); });
   const piu=el.querySelector('.as-tutti');
   if(piu) piu.onclick=()=>{ andGridAll=!andGridAll; renderAndAsset(); };
   renderPerfTot(sel.serie,document.getElementById('as-graf'));
@@ -5914,36 +5923,18 @@ function renderAnd(){
   destroyC('cMain');
   const ctx=document.getElementById('cMain');
 
-  // Le schede "per singolo asset" e "mappa settimanale" non sono grafici Chart.js
-  // ma HTML/SVG: nascondo il canvas invece di disegnarci sopra.
-  const grafico=(andTab==='tipo');
+  // Nessuna scheda usa più il canvas Chart.js: sono tutte HTML/SVG.
+  const elenco=(andTab==='tipo'||andTab==='asset');
+  document.getElementById('wrapMain').style.display='none';
+  document.getElementById('mainHint').style.display='none';
   document.getElementById('perf-tot').style.display=(andTab==='tot')?'':'none';
-  document.getElementById('wrapMain').style.display=grafico?'':'none';
-  document.getElementById('mainHint').style.display=grafico?'':'none';
-  if(!grafico) document.getElementById('perf-tot').innerHTML='';
-  document.getElementById('and-grid').style.display=(andTab==='asset')?'':'none';
+  if(andTab!=='tot') document.getElementById('perf-tot').innerHTML='';
+  document.getElementById('and-grid').style.display=elenco?'':'none';
+  if(!elenco) document.getElementById('and-grid').innerHTML='';
   document.getElementById('and-heat').style.display=(andTab==='mappa')?'':'none';
-  if(andTab==='asset'){ renderAndAsset(); renderDelta(); renderRend(); return; }
-  document.getElementById('and-grid').innerHTML='';
-  if(andTab==='mappa'){ renderAndHeat(dates); renderDelta(); renderRend(); return; }
-
-  if(andTab==='tot'){ renderPerfTot(serie); renderDelta(); renderRend(); return; }
-
-  sizeScroll('wrapMain',dates.length,dates.length>14?26:0);
-
-  if(andTab==='tipo'){
-    const order=['liquidita','investimenti','crypto','wallet','altro'];
-    const typesPresent=order.filter(t=>db.assets.some(a=>a.tipo===t));
-    const dsArr=typesPresent.map(t=>{
-      const assetsOfType=db.assets.filter(a=>a.tipo===t);
-      const data=dates.map(d=>assetsOfType.reduce((s,a)=>{const v=valAt(a.id,d);return v!==null?s+v:s;},0));
-      return Object.assign({label:TLABELS[t],data,borderColor:TCOLORS[t],
-        backgroundColor:gradFill(TCOLORS[t],'33'),pointHoverBackgroundColor:TCOLORS[t],fill:true},LINE_STYLE);
-    });
-    charts['cMain']=new Chart(ctx,{type:'line',data:{labels:dates,datasets:dsArr},options:lineOpts(true)});
-  }
-  scrollToNow('wrapMain');
-
+  if(elenco) renderAndAsset();
+  else if(andTab==='mappa') renderAndHeat(dates);
+  else renderPerfTot(serie);
   renderDelta();
   renderRend();
 }
@@ -5956,9 +5947,9 @@ function perfData(iso,anno){
   const [y,m,d]=iso.split('-').map(Number);
   return `${d} ${MESI_IT[m-1]}`+(anno?` ${String(y).slice(2)}`:'');
 }
-// senza argomento: tutto il patrimonio; con un asset: solo lui
+// senza argomento: tutto il patrimonio; con un asset (o un elenco): solo quelli
 function perfSerie(solo){
-  const assets=solo?[solo]:db.assets;
+  const assets=solo?[].concat(solo):db.assets;
   const ids=new Set(assets.map(a=>a.id));
   const snaps=db.snapshots.filter(s=>ids.has(s.assetId)).sort((a,b)=>a.date.localeCompare(b.date));
   if(!assets.length||!snaps.length) return null;
@@ -6053,7 +6044,7 @@ let perfRidis=null;
 window.addEventListener('resize',()=>{
   clearTimeout(perfRidis);
   perfRidis=setTimeout(()=>{ const b=document.getElementById('perf-tot'); if(andTab==='tot'&&b&&b.offsetParent) renderPerfTot(perfSerie());
-    const g=document.getElementById('and-grid'); if(andTab==='asset'&&g&&g.offsetParent) renderAndAsset(); },150);
+    const g=document.getElementById('and-grid'); if((andTab==='asset'||andTab==='tipo')&&g&&g.offsetParent) renderAndAsset(); },150);
 });
 
 // ── NUOVO GRAFICO: variazione mese su mese del patrimonio totale ──
