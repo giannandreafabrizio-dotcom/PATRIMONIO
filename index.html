@@ -1102,6 +1102,30 @@ html.locked body>*:not(#lock){opacity:0!important;pointer-events:none!important;
 @media(max-width:720px){
   .nav-altro{display:flex;}
 }
+.pal-seg button{border-radius:0;}
+#cl-vista,#cl-ord{border-radius:0;}
+.pal-tag,.pal-chip{background:var(--s2);border:1px solid var(--border2);color:var(--text);font:inherit;font-size:.75rem;padding:.4rem .65rem;border-radius:0;cursor:pointer;}
+.pal-tag{margin-top:.45rem;}
+.pal-tag.vuota{color:var(--text2);border-style:dashed;background:none;}
+.pal-box{flex-wrap:wrap;gap:.35rem;margin-top:.45rem;}
+.pal-chip.sel{border-color:var(--text);}
+.pal-nuova{display:flex;gap:.35rem;width:100%;}
+.pal-nuova input{flex:1;min-width:0;border-radius:0;background:var(--s2);border:1px solid var(--border2);color:var(--text);padding:.4rem .6rem;font-family:inherit;}
+#ent-clienti-card,#ent-clienti-card .cl-row,#ent-clienti-card .cl-bar,#ent-clienti-card .cl-bar i{border-radius:0;}
+.pal-num{display:grid;grid-template-columns:repeat(3,1fr);gap:.35rem;margin-top:.5rem;}
+.pal-num>*{background:var(--s2);border:0;color:var(--text2);font:inherit;font-size:.7rem;padding:.4rem;text-align:center;}
+.pal-num b{display:block;font-size:1.05rem;color:var(--text);}
+.pal-num b.old{color:#fb923c;}
+.pal-fermo{display:flex;justify-content:space-between;gap:.5rem;font-size:.75rem;padding:.4rem 0;border-top:1px solid var(--border);margin-top:.3rem;}
+.pal-fermo span+span{color:var(--text3);white-space:nowrap;}
+button.pal-tab,.pal-tab{display:grid;grid-template-columns:minmax(0,1fr) 3.8rem 3rem 4.6rem;gap:.4rem;align-items:center;width:100%;background:none;border:0;border-top:1px solid var(--border);color:var(--text);font:inherit;font-size:.82rem;text-align:right;padding:.7rem 0;cursor:pointer;}
+.pal-th{color:var(--text3);font-size:.68rem;border-top:0;padding:.2rem 0;cursor:default;}
+.pal-n{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pal-n i{display:inline-block;width:9px;height:9px;margin-right:.45rem;}
+.pal-det{font-size:.75rem;color:var(--text2);padding:0 0 .6rem;}
+.pal-det .pal-chip{margin-top:.5rem;}
+.pal-graf-hd{display:flex;justify-content:space-between;align-items:center;margin:1rem 0 .6rem;font-size:.85rem;}
+.pal-graf{position:relative;height:240px;}
 </style>
 <script>
 // Prima di disegnare qualunque cosa: se il blocco è attivo la pagina nasce coperta.
@@ -1368,7 +1392,11 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
   <div class="card" id="ent-clienti-card" style="display:none">
     <div class="card-hd">
       <h3>Chi paga</h3>
-      <div class="es-seg" style="margin:0">
+      <div class="es-seg pal-seg" id="cl-vista" style="margin:0">
+        <button type="button" class="sel" onclick="setCliVista('pazienti')">Pazienti</button>
+        <button type="button" onclick="setCliVista('palestre')">Provenienza</button>
+      </div>
+      <div class="es-seg pal-seg" id="cl-ord" style="margin:0">
         <button type="button" class="sel" onclick="setCliOrd('tot',this)">Per totale</button>
         <button type="button" onclick="setCliOrd('recency',this)">Chi non si vede da un po'</button>
       </div>
@@ -1698,6 +1726,10 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
         <input class="nm-in" id="m-cli-cerca" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="40" placeholder="Cerca o aggiungi un nome…" oninput="cercaCliente(this.value)">
         <div class="nm-g" id="m-cli-chips"></div>
         <div class="cli-hint" id="m-cli-hint" style="display:none">Meglio iniziali o un codice: questi nomi finiscono nel foglio sincronizzato e nei backup.</div>
+      </div>
+      <div id="fg-pal" style="display:none">
+        <div class="nm-l"><span>Provenienza</span></div>
+        <div class="nm-g" id="m-pal-chips"></div>
       </div>
 
       <div class="nm-l"><span id="m-conto-lbl">Da quale conto</span></div>
@@ -3049,6 +3081,7 @@ function openMov(id){
   if(!m) movAssetId=contoAbituale(movTipo,null);
   movViaggio=m?.viaggio||'';
   movCliente=m?.cliente||'';
+  movPal=null;
   movCliAll=false; movCliQ='';
   document.getElementById('m-cli-cerca').value='';
   renderMovSeg();
@@ -3195,6 +3228,7 @@ document.getElementById('m-viag-nome')?.addEventListener('keydown',e=>{
 const CLI_CHIP=5;
 function renderMovCliChips(){
   const box=document.getElementById('fg-cliente');
+  renderMovPal();
   if(!box) return;
   // il campo esce solo con la categoria Nutrizionista; se il movimento ha già un cliente
   // resta visibile, così un'assegnazione esistente non diventa invisibile
@@ -3221,13 +3255,13 @@ function renderMovCliChips(){
 }
 function pulisciCercaCli(){ movCliQ=''; movCliAll=false; document.getElementById('m-cli-cerca').value=''; }
 // Toccare di nuovo il nome scelto lo toglie
-function setMovClienteIdx(i){ const v=movCliOpts[i]||''; movCliente=v===movCliente?'':v; pulisciCercaCli(); renderMovCliChips(); }
+function setMovClienteIdx(i){ const v=movCliOpts[i]||''; movCliente=v===movCliente?'':v; movPal=null; pulisciCercaCli(); renderMovCliChips(); }
 function toggleClientiMov(){ movCliAll=!movCliAll; renderMovCliChips(); }
 function cercaCliente(v){ movCliQ=v; renderMovCliChips(); }
 function aggiungiClienteMov(){
   const v=dimNormalizza(movCliQ); if(!v) return;
   movCliente=dimEsistente('cliente',v)||v;   // stesso nome con maiuscole diverse = stesso cliente
-  pulisciCercaCli(); renderMovCliChips();
+  movPal=null; pulisciCercaCli(); renderMovCliChips();
 }
 document.getElementById('m-cli-cerca')?.addEventListener('keydown',e=>{
   if(e.key!=='Enter') return;
@@ -3348,6 +3382,11 @@ function saveMov(){
       const newBalInput=parseFloat(document.getElementById('m-newbal').value);
       if(!isNaN(newBalInput)) applyDelta(assetId,data,newBalInput-a.eur);
     }
+  }
+  const cli=dimNormalizza(movCliente);
+  if(tipo==='entrata'&&cat===CLI_CAT&&cli&&movPal!==null){
+    if(!db.palestre) db.palestre={};
+    if(movPal) db.palestre[cli]=movPal; else delete db.palestre[cli];
   }
   save(); closeM('mo-mov'); renderMov(); renderDash();
 }
@@ -4442,20 +4481,26 @@ function renderClienti(){
   card.style.display=visibile?'':'none';
   if(!visibile) return;
   const rep=clientiReport(entrateFiltrate());
-  const righe=[...rep.righe].sort(cliOrd==='recency'
+  document.querySelectorAll('#cl-vista button').forEach((b,i)=>b.classList.toggle('sel',i===(cliVista==='palestre'?1:0)));
+  document.getElementById('cl-ord').style.display=cliVista==='palestre'?'none':'';
+  if(cliVista==='palestre'){ renderPalestre(rep); return; }
+  const senzaPal=rep.righe.filter(r=>!palDi(r.nome)).length;
+  if(!senzaPal) cliSoloSenza=false;
+  const righe=rep.righe.filter(r=>!cliSoloSenza||!palDi(r.nome)).sort(cliOrd==='recency'
     ? (a,b)=>b.giorni-a.giorni||b.tot-a.tot
     : (a,b)=>b.tot-a.tot||a.nome.localeCompare(b.nome));
   clRepNomi=righe.map(r=>r.nome);
 
   const nTot=rep.nAss+rep.nonAss;
-  let covHtml=`<b>${fEUR(rep.assegnato)}</b> assegnati a ${righe.length} client${righe.length===1?'e':'i'} su ${nTot} incass${nTot===1?'o':'i'} del periodo.`;
+  let covHtml=`<b>${fEUR(rep.assegnato)}</b> assegnati a ${rep.righe.length} client${rep.righe.length===1?'e':'i'} su ${nTot} incass${nTot===1?'o':'i'} del periodo.`;
   if(rep.nonAss) covHtml+=` <button onclick="apriMovimentiCliente('__none__')">${rep.nonAss} senza cliente · ${fEUR(rep.impNonAss)} →</button>`;
   // La concentrazione è la stessa domanda che ci si fa sul portafoglio: se un solo
   // cliente vale un terzo degli incassi, quello è un rischio, non un successo.
-  if(righe.length>1){
+  if(rep.righe.length>1){
     const top=[...rep.righe].sort((a,b)=>b.tot-a.tot)[0];
     covHtml+=`<br>Il cliente più grande vale il <b>${top.pct.toFixed(0)}%</b> degli incassi assegnati.`;
   }
+  if(senzaPal) covHtml+=`<br><button onclick="toggleSenzaPal()">${cliSoloSenza?'← Mostra tutti':senzaPal+' senza provenienza →'}</button>`;
   document.getElementById('cl-cover').innerHTML=covHtml;
 
   const max=righe.reduce((s,r)=>Math.max(s,r.tot),0);
@@ -4473,6 +4518,12 @@ function renderClienti(){
       </div>
       <div class="cl-meta">${r.n} pagament${r.n===1?'o':'i'} · media ${fEUR(r.media)} · ${quando} · ${r.pct.toFixed(0)}%</div>
       <div class="cl-bar"><i style="width:${max?Math.max(2,r.tot/max*100):0}%"></i></div>
+      <button type="button" class="pal-tag${palDi(r.nome)?'':' vuota'}" onclick="apriPal(${i})">📍 ${palDi(r.nome)?esc(palDi(r.nome)):'Assegna provenienza'}</button>
+      <div class="pal-box" id="cl-pal-${i}" style="display:none">
+        ${palElenco().map((p,j)=>`<button type="button" class="pal-chip${palDi(r.nome)===p?' sel':''}" onclick="scegliPal(${i},${j})">${esc(p)}</button>`).join('')}
+        ${palDi(r.nome)?`<button type="button" class="pal-chip" onclick="scegliPal(${i},-1)">Nessuna</button>`:''}
+        <div class="pal-nuova"><input maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Nuova provenienza" onkeydown="if(event.key==='Enter'){event.preventDefault();nuovaPal(${i});}"><button type="button" class="pal-chip" onclick="nuovaPal(${i})">+ Aggiungi</button></div>
+      </div>
       <div class="vg-renbox" id="cl-ren-${i}" style="display:none">
         <input maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Nuovo nome del cliente" onkeydown="if(event.key==='Enter'){event.preventDefault();confermaRinomCli(${i});}if(event.key==='Escape')annullaRinomCli(${i});">
         <button type="button" class="btn btn-p btn-sm" onclick="confermaRinomCli(${i})">Rinomina</button>
@@ -4487,6 +4538,102 @@ function renderClienti(){
   // numeri non tornerebbero e sembrerebbe un bug.
   document.getElementById('cl-note').textContent=
     "Solo dai movimenti registrati nell'app: l'archivio del quaderno ha i totali del mese, non i clienti. I nomi restano sul tuo dispositivo e nel tuo foglio; all'assistente AI vengono passati come “Cliente 1, 2, 3”.";
+}
+// ── Palestre dei pazienti ──
+// db.palestre = {nome paziente: nome palestra}. L'elenco delle palestre si deduce dai valori:
+// una palestra nuova nasce assegnandola, sparisce quando non ha più pazienti.
+let cliVista='pazienti', cliSoloSenza=false, palAperte=new Set(), palNomi=[];
+const PAL_GIORNI=60;   // stessa soglia del «fermo» in arancione
+function palDi(nome){ const m=db.palestre||{}; return Object.prototype.hasOwnProperty.call(m,nome)?m[nome]:''; }
+function palElenco(){ return [...new Set(['Magic','Refit Lab','Personali',...Object.values(db.palestre||{}).filter(Boolean).sort((a,b)=>a.localeCompare(b))])]; }
+function setCliVista(v){ cliVista=v; renderClienti(); }
+function toggleSenzaPal(){ cliSoloSenza=!cliSoloSenza; renderClienti(); }
+function apriPal(i){ const b=document.getElementById('cl-pal-'+i); if(b) b.style.display=b.style.display==='none'?'flex':'none'; }
+function mettiPal(i,p){
+  const nome=clRepNomi[i]; if(nome===undefined) return;
+  if(!db.palestre) db.palestre={};
+  if(p) db.palestre[nome]=p; else delete db.palestre[nome];
+  save(); renderClienti();
+}
+function scegliPal(i,j){ mettiPal(i,j<0?'':palElenco()[j]); }
+function nuovaPal(i){
+  const v=dimNormalizza(document.querySelector('#cl-pal-'+i+' input').value);
+  if(v) mettiPal(i,palElenco().find(p=>p.toLowerCase()===v.toLowerCase())||v);
+}
+let palGraf='pazienti', palChart=null;
+const PAL_COL={'Magic':'#60a5fa','Refit Lab':'#fb923c','Personali':'#4ade80'};
+const PAL_ALTRI=['#c084fc','#f472b6','#facc15','#2dd4bf'];
+function colorePal(p){ return !p?'#737373':PAL_COL[p]||PAL_ALTRI[Math.max(0,palElenco().filter(x=>!PAL_COL[x]).indexOf(p))%PAL_ALTRI.length]; }
+function setPalGraf(v){ palGraf=v; renderClienti(); }
+function togglePalRiga(j){ const p=palNomi[j]; palAperte.has(p)?palAperte.delete(p):palAperte.add(p); renderClienti(); }
+function rinominaPal(j){
+  const vecchia=palNomi[j], v=dimNormalizza(prompt('Nuovo nome',vecchia)||'');
+  if(!v||v===vecchia) return;
+  const gia=palElenco().find(p=>p!==vecchia&&p.toLowerCase()===v.toLowerCase());
+  if(gia&&!confirm(`Esiste già "${gia}". Unire le due?`)) return;
+  Object.keys(db.palestre).forEach(k=>{ if(db.palestre[k]===vecchia) db.palestre[k]=gia||v; });
+  save(); renderClienti();
+}
+function renderPalestre(rep){
+  // incassi e media seguono i filtri (anno); conteggi e grafico guardano tutta la storia
+  const mov=entrateTutte().filter(m=>m.cat===CLI_CAT&&dimNormalizza(m.cliente));
+  const tutti=clientiReport(mov).righe;
+  palNomi=[...palElenco(),''];
+  const gruppi=palNomi.map((p,j)=>{
+    const periodo=rep.righe.filter(r=>palDi(r.nome)===p), storia=tutti.filter(r=>palDi(r.nome)===p);
+    return {p,j,n:periodo.length,tot:periodo.reduce((t,r)=>t+r.tot,0),totPaz:storia.length,
+      attivi:storia.filter(r=>r.giorni<PAL_GIORNI).length,
+      nuovi:storia.filter(r=>giorniDa(r.primo)<PAL_GIORNI).length,
+      fermi:storia.filter(r=>r.giorni>=PAL_GIORNI).sort((a,b)=>a.giorni-b.giorni)};
+  }).filter(g=>g.p||g.totPaz);
+  const nome=p=>p?esc(p):'Senza provenienza';
+  const riga=(a,b,c,d)=>`<span class="pal-n">${a}</span><span>${b}</span><span>${c}</span><span>${d}</span>`;
+  document.getElementById('cl-cover').innerHTML='';
+  document.getElementById('cl-list').innerHTML=`<div class="pal-tab pal-th">${riga('','Pazienti','Attivi','Incassi')}</div>`
+    +gruppi.map(g=>`<button type="button" class="pal-tab" aria-expanded="${palAperte.has(g.p)}" onclick="togglePalRiga(${g.j})">${riga(`<i style="background:${colorePal(g.p)}"></i>${nome(g.p)}`,g.totPaz,g.attivi,fEUR(g.tot))}</button>
+      ${palAperte.has(g.p)?`<div class="pal-det"><div>${g.n?'Media '+fEUR(g.tot/g.n)+' a paziente · ':''}${g.nuovi} nuov${g.nuovi===1?'o':'i'} · ${g.fermi.length} ferm${g.fermi.length===1?'o':'i'}</div>
+        ${g.fermi.map(r=>`<div class="pal-fermo"><span>${esc(r.nome)}</span><span>${r.giorni} giorni fa</span></div>`).join('')}
+        ${g.p&&!PAL_COL[g.p]?`<button type="button" class="pal-chip" onclick="rinominaPal(${g.j})">✏ Rinomina</button>`:''}</div>`:''}`).join('')
+    +`<div class="pal-graf-hd"><b>Nel tempo</b><div class="es-seg pal-seg" style="margin:0;border-radius:0">${['pazienti','incassi'].map(v=>`<button type="button" class="${palGraf===v?'sel':''}" onclick="setPalGraf('${v}')">${v==='pazienti'?'Pazienti':'Incassi'}</button>`).join('')}</div></div>
+      <div class="pal-graf"><canvas id="pal-canvas"></canvas></div>`;
+  document.getElementById('cl-note').textContent=
+    `Pazienti nel grafico: quanti hanno pagato quel mese. Attivi: hanno pagato negli ultimi ${PAL_GIORNI} giorni. Conta solo gli incassi registrati con il nome.`;
+  // mesi dal primo incasso con nome a oggi, senza buchi
+  const mesi=[];
+  if(mov.length){
+    let [a,m]=mov.reduce((k,x)=>x.data<k?x.data:k,'9999').slice(0,7).split('-').map(Number);
+    const fine=today().slice(0,7);
+    for(let k;(k=a+'-'+String(m).padStart(2,'0'))<=fine;){ mesi.push(k); if(++m>12){m=1;a++;} }
+  }
+  const valore=(p,k)=>{ const v=mov.filter(x=>x.data.startsWith(k)&&palDi(dimNormalizza(x.cliente))===p);
+    return palGraf==='incassi'?v.reduce((t,x)=>t+x.importo,0):new Set(v.map(x=>dimNormalizza(x.cliente))).size; };
+  if(palChart) palChart.destroy();
+  palChart=new Chart(document.getElementById('pal-canvas'),{type:'line',
+    data:{labels:mesi.map(k=>MESI_IT[+k.slice(5)-1]+' '+k.slice(2,4)),
+      datasets:gruppi.map(g=>({label:g.p||'Senza provenienza',data:mesi.map(k=>valore(g.p,k)),borderColor:colorePal(g.p),backgroundColor:colorePal(g.p),borderWidth:2,pointRadius:3,cubicInterpolationMode:'monotone'}))},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{position:'bottom',labels:{color:'#a0a0a0',boxWidth:10,boxHeight:10,font:{size:11}}}},
+      scales:{x:{ticks:{color:'#777',maxRotation:0,autoSkip:true},grid:{display:false}},
+        y:{beginAtZero:true,ticks:{color:'#777',precision:0},grid:{color:'#1f1f1f'}}}}});
+}
+// Finestra movimento: la provenienza si sceglie insieme al nome
+let movPal=null, movPalOpts=[];   // null = non toccata, resta quella già salvata
+function renderMovPal(){
+  const box=document.getElementById('fg-pal');
+  if(!box) return;
+  const vis=movTipo==='entrata'&&movCat===CLI_CAT&&!!movCliente;
+  box.style.display=vis?'':'none';
+  if(!vis) return;
+  const sel=movPal!==null?movPal:palDi(movCliente);
+  movPalOpts=palElenco(); if(sel&&!movPalOpts.includes(sel)) movPalOpts.push(sel);
+  document.getElementById('m-pal-chips').innerHTML=movPalOpts.map((p,i)=>
+    `<button type="button" class="${p===sel?'on':''}" onclick="setMovPal(${i})">${esc(p)}</button>`).join('')
+    +`<button type="button" onclick="nuovaMovPal()">+ Altra</button>`;
+}
+function setMovPal(i){ const p=movPalOpts[i], sel=movPal!==null?movPal:palDi(movCliente); movPal=p===sel?'':p; renderMovPal(); }
+function nuovaMovPal(){
+  const v=dimNormalizza(prompt('Nome della nuova provenienza')||'');
+  if(v){ movPal=palElenco().find(p=>p.toLowerCase()===v.toLowerCase())||v; renderMovPal(); }
 }
 function rinominaCliente(i){
   const box=document.getElementById('cl-ren-'+i);
@@ -4510,6 +4657,8 @@ function confermaRinomCli(i){
   if(gia && gia!==vecchio &&
      !confirm(`Esiste già un cliente chiamato "${gia}".\n\nContinuando, i pagamenti di "${vecchio}" ci finiscono dentro e i due diventano uno solo. Procedere?`)) return;
   const n=dimRinomina('cliente',vecchio,dest);
+  // la palestra segue il paziente; se si fondono due schede vince quella di destinazione
+  if(palDi(vecchio)){ if(!palDi(dest)) db.palestre[dest]=db.palestre[vecchio]; delete db.palestre[vecchio]; }
   save();
   annullaRinomCli(i);
   renderEntrate(); renderMov();
