@@ -168,6 +168,9 @@ tbody tr:hover td{background:var(--s2);}
 .glass{background:rgba(255,255,255,.06);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:0.5px solid rgba(255,255,255,.08);border-radius:20px;}
 .hero-row{display:flex;justify-content:space-between;align-items:center;gap:1.2rem;flex-wrap:wrap;margin-bottom:1.3rem;}
 .hero-lbl{font-size:.8rem;color:#8e8e93;font-weight:500;margin-bottom:.5rem;}
+.hero-occhio{background:none;border:0;border-radius:0;padding:7px;margin:-7px 0 -7px 6px;color:#8e8e93;cursor:pointer;vertical-align:middle;line-height:0;}
+.hero-occhio:hover{color:#fff;}
+@media(max-width:720px){.hero-lbl{display:flex;justify-content:space-between;align-items:center;}.hero-occhio{margin-right:-7px;}}
 .hero-val{font-family:-apple-system,'SF Pro Display','Inter',sans-serif;font-size:2.1rem;color:#fff;font-weight:600;letter-spacing:-.5px;margin-bottom:2px;}
 .hero-sub{font-size:.82rem;font-weight:500;}
 .hero-sub.pos{color:#30d158;}.hero-sub.neg{color:#ff453a;}
@@ -1232,7 +1235,7 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
   <div class="glass hero-card">
     <div class="hero-row">
       <div>
-        <div class="hero-lbl">Patrimonio totale</div>
+        <div class="hero-lbl">Patrimonio totale<button type="button" class="hero-occhio" id="hero-occhio" onclick="toggleOcchio()"></button></div>
         <div class="hero-val" id="hero-tot">€ 0</div>
         <div class="hero-sub" id="hero-sub">—</div>
         <div class="hero-upd" id="hero-upd"></div>
@@ -5654,7 +5657,26 @@ function cutMeseCorrente(){
 // (i giorni 6-15 aprile erano "acerbi" e non vanno usati come base). È l'equivalente
 // per-categoria della baseline totale di 79.977 € usata nell'hero.
 const BASELINE_INIZIO_DATE='2026-04-30';
+// Occhio sul riquadro «Patrimonio totale»: nasconde gli euro e lascia le %.
+// La scelta resta solo su questo dispositivo (non va in db né sul foglio).
+const OCCHIO_KEY='pat_occhio';
+let eurNascosti=false;
+try{ eurNascosti=localStorage.getItem(OCCHIO_KEY)==='1'; }catch(e){}
+function toggleOcchio(){
+  eurNascosti=!eurNascosti;
+  try{ localStorage.setItem(OCCHIO_KEY,eurNascosti?'1':'0'); }catch(e){}
+  renderDash();
+}
+function iconaOcchio(){
+  const b=document.getElementById('hero-occhio');
+  if(!b) return;
+  const t=eurNascosti?'Mostra le cifre':'Nascondi le cifre';
+  b.title=t; b.setAttribute('aria-label',t); b.setAttribute('aria-pressed',eurNascosti);
+  b.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'+(eurNascosti?'<path d="M4 4l16 16"/>':'')+'</svg>';
+}
 function renderDash(){
+  iconaOcchio();
+  const eurH=v=>eurNascosti?'••••':fEUR(v);
   const tot=db.assets.reduce((s,a)=>s+a.eur,0);
   const tm=monthKeyOffset(dashMonthOffset);
   const isCurrent=dashMonthOffset===0;
@@ -5668,7 +5690,7 @@ function renderDash(){
   // Hero: patrimonio totale + 4 confronti (mese / 3 mesi / anno / da inizio app)
   const heroTot=document.getElementById('hero-tot');
   const heroSub=document.getElementById('hero-sub');
-  if(heroTot) heroTot.textContent=fEUR(tot);
+  if(heroTot) heroTot.textContent=eurNascosti?'••••• €':fEUR(tot);
   const cutMese=cutMeseCorrente();
   if(heroSub){
     function variazione(cutDate,label){
@@ -5700,7 +5722,7 @@ function renderDash(){
       heroSub.innerHTML=voci.map(v=>{
         const cls=v.pct>=0?'pos':'neg';
         const sign=v.pct>=0?'+':'';
-        return`<div class="hero-sub ${cls}" style="margin-top:2px">${sign}${v.pct.toFixed(1)}% (${sign}${fEUR(v.diff)}) ${v.label}</div>`;
+        return`<div class="hero-sub ${cls}" style="margin-top:2px">${sign}${v.pct.toFixed(1)}% (${eurNascosti?'••••':sign+fEUR(v.diff)}) ${v.label}</div>`;
       }).join('');
     } else {
       heroSub.innerHTML=`<div class="hero-sub">${db.assets.length} asset registrati</div>`;
@@ -5745,7 +5767,7 @@ function renderDash(){
   const grpKeys=Object.keys(grp);
   charts['cAlloc']=new Chart(document.getElementById('cAlloc'),{type:'doughnut',
     data:{labels:grpKeys.map(k=>TLABELS[k]),datasets:[{data:Object.values(grp),backgroundColor:grpKeys.map(k=>APPLE_TCOLORS[k]||'#8e8e93'),borderWidth:3,borderColor:'#000'}]},
-    options:{plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.label}: ${fEUR(c.parsed)}`}}},cutout:'68%',maintainAspectRatio:true}});
+    options:{plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.label}: ${eurH(c.parsed)}`}}},cutout:'68%',maintainAspectRatio:true}});
   const legEl=document.getElementById('pie-legend');
   if(legEl){
     legEl.innerHTML=grpKeys.map(k=>{
@@ -5758,7 +5780,7 @@ function renderDash(){
         const dal=BASELINE_INIZIO_DATE.slice(5).split('-').reverse().join('/');
         deltaHtml=`<em class="mk-d ${cls}">${sign}${dPct.toFixed(1)}%<i class="mk-x"> dal ${dal}</i></em>`;
       }
-      return`<span class="mk"><span class="pie-dot" style="background:${APPLE_TCOLORS[k]||'#8e8e93'}"></span>${TLABELS[k]}<b class="mk-eur">${fEUR(grp[k])}</b><span class="pct">${pct.toFixed(0)}%<i class="mk-x"> del totale</i></span>${deltaHtml}</span>`;
+      return`<span class="mk"><span class="pie-dot" style="background:${APPLE_TCOLORS[k]||'#8e8e93'}"></span>${TLABELS[k]}<b class="mk-eur">${eurH(grp[k])}</b><span class="pct">${pct.toFixed(0)}%<i class="mk-x"> del totale</i></span>${deltaHtml}</span>`;
     }).join('');
   }
   renderHist();
