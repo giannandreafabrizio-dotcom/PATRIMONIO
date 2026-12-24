@@ -702,14 +702,22 @@ tbody tr:hover td{background:var(--s2);}
 .cal-lg i{width:11px;height:11px;border-radius:3px;display:inline-block;}
 .ent-empty{text-align:center;color:var(--text3);font-size:.85rem;padding:2.5rem 1rem;line-height:1.7;}
 /* ── ANDAMENTO: griglia per asset e mappa settimanale ── */
-.ag-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:.65rem;}
-.ag-card{background:var(--s2);border:1px solid var(--border);border-radius:11px;padding:.55rem .7rem;}
-.ag-hd{display:flex;justify-content:space-between;gap:.4rem;align-items:baseline;}
-.ag-n{font-size:.74rem;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.ag-v{font-size:.78rem;font-weight:600;white-space:nowrap;}
-.ag-card svg{width:100%;height:36px;display:block;margin:.25rem 0;}
-.ag-d{font-size:.7rem;font-weight:600;white-space:nowrap;}
-.ag-d span{color:var(--text3);font-weight:400;}
+.as-wrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:1rem;align-items:start;}
+.as-ch{grid-column:2;grid-row:1;min-width:0;}
+.as-list{grid-column:1;grid-row:1;max-height:345px;overflow-y:auto;}
+.as-nome{font-size:.8rem;color:var(--text2);}
+.as-li{display:flex;justify-content:space-between;align-items:center;gap:.5rem;width:100%;padding:.4rem .5rem;background:none;border:0;border-left:3px solid transparent;border-bottom:1px solid var(--border);color:var(--text);font-family:'Inter',sans-serif;text-align:left;cursor:pointer;}
+.as-li.sel{background:var(--s2);border-left-color:#fff;}
+.as-li span:first-child{min-width:0;font-size:.8rem;}
+.as-li b,.as-li small{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.as-li small{font-size:.72rem;color:var(--text3);}
+.as-pc{font-size:.74rem;font-weight:600;white-space:nowrap;}
+.as-tutti{justify-content:center;color:var(--text2);font-size:.78rem;padding:.6rem;}
+@media(max-width:720px){
+.as-wrap{display:block;}
+.as-list{max-height:none;margin-top:.8rem;}
+.as-li{padding:.55rem .6rem;}
+}
 .ag-more{display:block;width:100%;margin-top:.8rem;padding:.5rem;border-radius:10px;border:1px dashed var(--border2);
   background:none;color:var(--text2);font-family:'Inter',sans-serif;font-size:.78rem;cursor:pointer;}
 .ag-more:hover{color:var(--text);border-color:#555;}
@@ -2512,7 +2520,8 @@ let cliOrd='tot';         // ordinamento del blocco "Chi paga": 'tot' | 'recency
 let clRepNomi=[];         // nomi dei clienti mostrati nel report, indicizzati per l'onclick
 let entCat='', entAnno='', entCatOpts=[];
 let entAnnoSel=null;   // null = non ancora scelto a mano: si apre sull'anno in corso   // filtri della pagina Entrate
-let andGridAll=false;     // true = griglia asset estesa a tutti
+let andGridAll=false;     // iPhone: true = elenco asset esteso a tutti
+let andSel=null;          // asset mostrato nel grafico «Per singolo asset»
 let eViagSt=null, vsVoci=[], vgStIds=[];   // modale viaggio storico
 let eEntSt=null, esMesi=[], entFonte='full';   // archivio entrate: 'full' = quaderno + app
 let usCat='', usAnno='', usCatOpts=[], usGridAll=false;   // filtri della pagina Uscite
@@ -3981,41 +3990,47 @@ function attachAssetSwipeHandlers(){
 // Qui ogni asset ha il SUO mini-grafico con la SUA scala, così un titolo da 300 €
 // che fa +12% si legge quanto uno da 27.000 €. Direzione data da colore E freccia:
 // il colore non è mai l'unica informazione.
-const AG_LIMITE=12;
 function serieAsset(dates){
   return db.assets.map(a=>({a,v:dates.map(d=>valAt(a.id,d))}))
     .filter(x=>x.v.some(v=>v!==null))
     .map(x=>({...x, v:x.v.map(v=>v===null?0:v)}))
     .sort((p,q)=>q.a.eur-p.a.eur);
 }
-function sparkPath(v,w,h){
-  const lo=Math.min(...v), hi=Math.max(...v), rng=(hi-lo)||1;
-  return {d:'M'+v.map((x,i)=>`${(i*(w-10)/Math.max(1,v.length-1)+5).toFixed(1)} ${(h-4-(x-lo)/rng*(h-9)).toFixed(1)}`).join(' L'),
-          cx:w-5, cy:h-4-(v[v.length-1]-lo)/rng*(h-9)};
-}
-function renderAndGrid(dates){
+// «Per singolo asset»: elenco a sinistra (sotto su iPhone) e un grafico grande,
+// uguale a quello del patrimonio totale. Ogni asset parte dalla sua prima
+// rilevazione: quello comprato dopo non accorcia lo storico degli altri.
+const AS_PRIMI=5;
+function renderAndAsset(){
   const el=document.getElementById('and-grid');
   if(!el) return;
-  if(dates.length<2){ el.innerHTML='<div class="ent-empty">Servono almeno due rilevazioni nel periodo per disegnare l\'andamento. Prova ad allargare il periodo.</div>'; return; }
-  const s=serieAsset(dates);
-  const mostra=andGridAll?s:s.slice(0,AG_LIMITE);
-  el.innerHTML='<div class="ag-grid">'+mostra.map(({a,v})=>{
-    const sp=sparkPath(v,160,36);
-    const delta=v[v.length-1]-v[0];
-    const su=delta>=0;
-    const col=su?'#3987e5':'#d95926';
-    // percentuale solo se l'asset esisteva già a inizio periodo: da 0 non ha senso
-    const pct=v[0]>0?` <span>(${(delta/v[0]*100>=0?'+':'')}${(delta/v[0]*100).toFixed(1)}%)</span>`:' <span>(aperto nel periodo)</span>';
-    return `<div class="ag-card" title="${esc(a.nome)} — da ${fEUR(v[0])} a ${fEUR(v[v.length-1])}">
-      <div class="ag-hd"><span class="ag-n">${esc(a.nome)}</span><span class="ag-v">${fEUR(v[v.length-1])}</span></div>
-      <svg viewBox="0 0 160 36" preserveAspectRatio="none"><path d="${sp.d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-        <circle cx="${sp.cx}" cy="${sp.cy.toFixed(1)}" r="3" fill="${col}"/></svg>
-      <div class="ag-d" style="color:${col}">${su?'▲':'▼'} ${(delta>=0?'+':'')}${fEUR(delta)}${pct}</div>
-    </div>`;
-  }).join('')+'</div>'
-  +(s.length>AG_LIMITE?`<button class="ag-more" onclick="toggleAndGrid()">${andGridAll?'Mostra solo i primi '+AG_LIMITE:'Mostra tutti e '+s.length}</button>`:'');
+  const righe=db.assets.map(a=>({a,serie:perfSerie(a)})).filter(x=>x.serie).sort((p,q)=>q.a.eur-p.a.eur);
+  if(!righe.length){ el.innerHTML='<div class="ent-empty">Aggiungi asset per visualizzare</div>'; return; }
+  let sel=righe.find(x=>x.a.id===andSel);
+  if(!sel){ sel=righe[0]; andSel=sel.a.id; }
+  const stretto=window.matchMedia('(max-width:720px)').matches;
+  let mostra=righe;
+  if(stretto&&!andGridAll&&righe.length>AS_PRIMI){
+    mostra=righe.slice(0,AS_PRIMI);
+    if(!mostra.includes(sel)) mostra.push(sel);
+  }
+  const voce=({a,serie})=>{
+    const v0=serie.punti[0].v, vf=serie.punti[serie.punti.length-1].v;
+    const p=v0?(vf-v0)/v0*100:null;
+    const t=p===null?'—':(Math.abs(p)<0.05?'0,0%':(p>0?'▲ ':'▼ ')+Math.abs(p).toFixed(1).replace('.',',')+'%');
+    const c=(p===null||Math.abs(p)<0.05)?'var(--text3)':(p>0?'#30d158':'#ff453a');
+    return `<button type="button" class="as-li${a.id===andSel?' sel':''}" data-id="${esc(a.id)}"><span><b>${esc(a.nome)}</b><small>${fEUR(a.eur)}</small></span><span class="as-pc" style="color:${c}">${t}</span></button>`;
+  };
+  const vecchio=el.querySelector('.as-list'), scorr=vecchio?vecchio.scrollTop:0;
+  el.innerHTML=`<div class="as-wrap"><div class="as-ch"><div class="as-nome">${esc(sel.a.nome)}</div><div id="as-graf"></div></div><div class="as-list">`
+    +mostra.map(voce).join('')
+    +(stretto&&righe.length>AS_PRIMI?`<button type="button" class="as-li as-tutti">${andGridAll?'Mostra meno':'Mostra tutti ('+righe.length+')'}</button>`:'')
+    +'</div></div>';
+  el.querySelector('.as-list').scrollTop=scorr;
+  el.querySelectorAll('.as-li[data-id]').forEach(b=>b.onclick=()=>{ andSel=b.dataset.id; renderAndAsset(); });
+  const piu=el.querySelector('.as-tutti');
+  if(piu) piu.onclick=()=>{ andGridAll=!andGridAll; renderAndAsset(); };
+  renderPerfTot(sel.serie,document.getElementById('as-graf'));
 }
-function toggleAndGrid(){ andGridAll=!andGridAll; renderAnd(); }
 
 // Mappa: una riga per asset, una colonna per settimana, colore = variazione %.
 // Scala divergente (blu sale / arancione scende) con il grigio al centro; il numero
@@ -5908,7 +5923,8 @@ function renderAnd(){
   if(!grafico) document.getElementById('perf-tot').innerHTML='';
   document.getElementById('and-grid').style.display=(andTab==='asset')?'':'none';
   document.getElementById('and-heat').style.display=(andTab==='mappa')?'':'none';
-  if(andTab==='asset'){ renderAndGrid(dates); renderDelta(); renderRend(); return; }
+  if(andTab==='asset'){ renderAndAsset(); renderDelta(); renderRend(); return; }
+  document.getElementById('and-grid').innerHTML='';
   if(andTab==='mappa'){ renderAndHeat(dates); renderDelta(); renderRend(); return; }
 
   if(andTab==='tot'){ renderPerfTot(serie); renderDelta(); renderRend(); return; }
@@ -5940,36 +5956,38 @@ function perfData(iso,anno){
   const [y,m,d]=iso.split('-').map(Number);
   return `${d} ${MESI_IT[m-1]}`+(anno?` ${String(y).slice(2)}`:'');
 }
-function perfSerie(){
-  if(!db.assets.length||!db.snapshots.length) return null;
-  const snaps=[...db.snapshots].sort((a,b)=>a.date.localeCompare(b.date));
+// senza argomento: tutto il patrimonio; con un asset: solo lui
+function perfSerie(solo){
+  const assets=solo?[solo]:db.assets;
+  const ids=new Set(assets.map(a=>a.id));
+  const snaps=db.snapshots.filter(s=>ids.has(s.assetId)).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!assets.length||!snaps.length) return null;
   const oggi=giornoISO(new Date());
   let inizio=snaps[0].date>PERF_BASE?snaps[0].date:PERF_BASE;
   const taglio=period?perTaglio():'';
   const intero=!period||taglio<inizio;   // il periodo chiesto è più lungo della storia
   if(!intero) inizio=taglio;
-  const ids=new Set(db.assets.map(a=>a.id)), val={};
+  const val={};
   let i=0;
   const punti=[];
   const g=new Date(inizio+'T12:00:00');
   for(let iso=giornoISO(g); iso<=oggi; g.setDate(g.getDate()+1), iso=giornoISO(g)){
-    while(i<snaps.length&&snaps[i].date<=iso){ if(ids.has(snaps[i].assetId)) val[snaps[i].assetId]=snaps[i].eur; i++; }
+    while(i<snaps.length&&snaps[i].date<=iso){ val[snaps[i].assetId]=snaps[i].eur; i++; }
     punti.push({d:iso,v:Object.values(val).reduce((s,v)=>s+v,0)});
   }
   if(!punti.length) return null;
-  punti[punti.length-1].v=db.assets.reduce((s,a)=>s+a.eur,0);
+  punti[punti.length-1].v=assets.reduce((s,a)=>s+a.eur,0);
   if(punti.length<2) punti.unshift({...punti[0]});
   const nomi={0.25:'in 1 settimana',1:'in 1 mese',3:'in 3 mesi',6:'in 6 mesi',12:'in 1 anno'};
   const testo=intero?(inizio===PERF_BASE?'da Giu 26':'dal '+perfData(inizio,true)):nomi[period];
   return {punti,testo};
 }
-function renderPerfTot(serie){
-  const box=document.getElementById('perf-tot');
+function renderPerfTot(serie,box=document.getElementById('perf-tot')){
   document.getElementById('wrapMain').style.display='none';
   if(!serie){ box.innerHTML='<p style="font-size:.77rem;color:var(--text3)">Aggiungi asset per visualizzare</p>'; return; }
   const P=serie.punti, n=P.length;
   const stretto=window.matchMedia('(max-width:720px)').matches;
-  const W=Math.max(280,box.clientWidth||600), H=stretto?220:250, L=6, Rr=stretto?8:78, T=24, B=26;
+  const W=Math.max(280,box.clientWidth||600), H=stretto?220:250, L=6, Rr=(stretto||(box.clientWidth||600)<300)?8:78, T=24, B=26;
   const v0=P[0].v, vf=P[n-1].v, diff=vf-v0;
   const col=diff>=0?'#30d158':'#ff453a';
   let kmin=0,kmax=0;
@@ -5980,18 +5998,18 @@ function renderPerfTot(serie){
   const quad=(k,c)=>`<rect x="${X(k)-3.5}" y="${Y(P[k].v)-3.5}" width="7" height="7" fill="${c}"/>`;
   const scritta=(x,y,t,c,anc,extra='')=>`<text x="${x}" y="${y}" text-anchor="${anc}" style="fill:${c}" ${extra}>${t}</text>`;
   const ancora=x=>x<50?'start':(x>W-Rr-50?'end':'middle');
-  let svg=`<defs><linearGradient id="pfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`;
+  let svg=`<defs><linearGradient id="pfg-${box.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`;
   // date in basso: giorni nei periodi corti, mesi in quelli lunghi
   if(n<=45){
-    const passo=Math.max(1,Math.ceil((n-1)/(stretto?4:6)));
+    const passo=Math.max(1,Math.ceil((n-1)/Math.min(stretto?4:6,Math.max(2,Math.floor((W-L-Rr)/60)))));
     for(let k=n-1;k>=0;k-=passo) svg+=scritta(X(k),H-7,perfData(P[k].d),'#8a8a8a',ancora(X(k)));
   }else{
     const mesi=P.map((p,k)=>({p,k})).filter(o=>o.p.d.endsWith('-01'));
-    const passo=Math.max(1,Math.ceil(mesi.length/(stretto?5:12)));
+    const passo=Math.max(1,Math.ceil(mesi.length/Math.min(stretto?5:12,Math.max(2,Math.floor((W-L-Rr)/55)))));
     mesi.forEach((o,j)=>{ if((mesi.length-1-j)%passo===0){ const [y,mm]=o.p.d.split('-'); svg+=scritta(X(o.k),H-7,`${MESI_IT[mm-1]} ${y.slice(2)}`,'#8a8a8a',ancora(X(o.k))); } });
   }
   svg+=`<line x1="${L}" x2="${W-Rr}" y1="${Y(v0)}" y2="${Y(v0)}" stroke="#666" stroke-dasharray="6 5"/>`
-    +`<path d="${linea} L${X(n-1)},${H-B} L${L},${H-B}Z" fill="url(#pfg)"/>`
+    +`<path d="${linea} L${X(n-1)},${H-B} L${L},${H-B}Z" fill="url(#pfg-${box.id})"/>`
     +`<path d="${linea}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
   // punto più alto e più basso, solo se non coincidono con partenza o oggi
   const dentro=k=>k>n*.07&&k<n-1-n*.07&&P[k].v!==v0&&P[k].v!==vf;
@@ -6034,7 +6052,8 @@ function renderPerfTot(serie){
 let perfRidis=null;
 window.addEventListener('resize',()=>{
   clearTimeout(perfRidis);
-  perfRidis=setTimeout(()=>{ const b=document.getElementById('perf-tot'); if(andTab==='tot'&&b&&b.offsetParent) renderPerfTot(perfSerie()); },150);
+  perfRidis=setTimeout(()=>{ const b=document.getElementById('perf-tot'); if(andTab==='tot'&&b&&b.offsetParent) renderPerfTot(perfSerie());
+    const g=document.getElementById('and-grid'); if(andTab==='asset'&&g&&g.offsetParent) renderAndAsset(); },150);
 });
 
 // ── NUOVO GRAFICO: variazione mese su mese del patrimonio totale ──
