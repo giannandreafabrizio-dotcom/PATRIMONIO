@@ -2852,7 +2852,8 @@ function renderAll(){
 }
 
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,5); }
-function today(){ return new Date().toISOString().slice(0,10); }
+// Ora del dispositivo e non UTC: tra mezzanotte e l'una (le due d'estate) era ancora «ieri».
+function today(){ return dataISO(new Date()); }
 function thisMonth(){ const n=new Date(); return`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}`; }
 function esc(s){ return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function fEUR(n){ return new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:0}).format(n||0); }
@@ -5702,7 +5703,7 @@ function renderDash(){
     }
     const now=new Date();
     const d3=new Date(now); d3.setMonth(d3.getMonth()-3);
-    const cut3m=d3.toISOString().slice(0,10);
+    const cut3m=dataISO(d3);
 
     // Baseline fissa "da inizio Patrimonio": totale di fine aprile 2026 (82.668€, primo mese
     // con tutti gli asset inseriti) meno le entrate di aprile (2.691€) = 79.977€.
