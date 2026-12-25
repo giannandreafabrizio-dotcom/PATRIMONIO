@@ -4049,7 +4049,7 @@ function renderAndAsset(){
 function renderAndHeat(){
   const el=document.getElementById('and-heat');
   if(!el) return;
-  const oggi=giornoISO(new Date()), mesi=[];
+  const oggi=dataISO(new Date()), mesi=[];
   let prima=PERF_BASE, [y,m]=PERF_BASE.split('-').map(Number);
   for(;;){
     m++; if(m>12){m=1;y++;}
@@ -5875,9 +5875,11 @@ function setPer(m,btn){period=m;document.querySelectorAll('.pb').forEach(b=>b.cl
 function perTaglio(){
   const c=new Date();
   if(period<1) c.setDate(c.getDate()-7); else c.setMonth(c.getMonth()-period);
-  return giornoISO(c);
+  return dataISO(c);
 }
-function giornoISO(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+// Nome diverso da giornoISO(indietro) di «Nuovo movimento»: due funzioni omonime si
+// sovrascrivono e quella finestra non si apriva più (24-25/12/2026).
+function dataISO(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function valAt(assetId,d){
   const rel=db.snapshots.filter(s=>s.assetId===assetId&&s.date<=d);
   return rel.length?rel[rel.length-1].eur:null;
@@ -5963,7 +5965,7 @@ function perfSerie(solo){
   const ids=new Set(assets.map(a=>a.id));
   const snaps=db.snapshots.filter(s=>ids.has(s.assetId)).sort((a,b)=>a.date.localeCompare(b.date));
   if(!assets.length||!snaps.length) return null;
-  const oggi=giornoISO(new Date());
+  const oggi=dataISO(new Date());
   let inizio=snaps[0].date>PERF_BASE?snaps[0].date:PERF_BASE;
   const taglio=period?perTaglio():'';
   const intero=!period||taglio<inizio;   // il periodo chiesto è più lungo della storia
@@ -5972,7 +5974,7 @@ function perfSerie(solo){
   let i=0;
   const punti=[];
   const g=new Date(inizio+'T12:00:00');
-  for(let iso=giornoISO(g); iso<=oggi; g.setDate(g.getDate()+1), iso=giornoISO(g)){
+  for(let iso=dataISO(g); iso<=oggi; g.setDate(g.getDate()+1), iso=dataISO(g)){
     while(i<snaps.length&&snaps[i].date<=iso){ val[snaps[i].assetId]=snaps[i].eur; i++; }
     punti.push({d:iso,v:Object.values(val).reduce((s,v)=>s+v,0)});
   }
