@@ -1145,6 +1145,17 @@ button.pal-tab,.pal-tab{display:grid;grid-template-columns:minmax(0,1fr) 3.8rem 
 .pal-det .pal-chip{margin-top:.5rem;}
 .pal-graf-hd{display:flex;justify-content:space-between;align-items:center;margin:1rem 0 .6rem;font-size:.85rem;}
 .pal-graf{position:relative;height:240px;}
+.vc-testo{width:100%;box-sizing:border-box;background:var(--s2);border:1px solid var(--border);color:var(--text);font:inherit;font-size:16px;padding:.6rem;resize:vertical;}
+.vc-vai{width:100%;margin-top:.5rem;padding:.75rem;background:var(--teal);border:0;color:#001014;font:inherit;font-weight:700;cursor:pointer;}
+.vc-mesi{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.8rem;}
+.vc-mesi button,.vc-az button{background:transparent;border:1px solid var(--border);color:var(--text2);font:inherit;font-size:.8rem;padding:.45rem .7rem;cursor:pointer;}
+.vc-mesi button.on{border-color:var(--teal);color:var(--teal);}
+.vc-h{margin:1rem 0 .2rem;font-weight:700;font-size:.85rem;}
+.vc-r{padding:.55rem 0;border-bottom:1px solid var(--border);font-size:.87rem;}
+.vc-t{display:flex;justify-content:space-between;gap:.6rem;}
+.vc-s{font-size:.76rem;color:var(--text3);margin-top:.15rem;line-height:1.45;}
+.vc-s.att{color:var(--orange,#ff9f43);}
+.vc-az{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.45rem;}
 </style>
 <script>
 // Prima di disegnare qualunque cosa: se il blocco è attivo la pagina nasce coperta.
@@ -1379,7 +1390,10 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
 <div class="page" id="page-entrate">
   <div class="page-hd">
     <div><h2>Entrate</h2><p>Quanto incassi, da dove e con che ritmo</p></div>
-    <button class="btn btn-g" onclick="openEntStorico()">+ Anno storico</button>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button class="btn btn-teal" onclick="vcApri()">✓ Controllo visite</button>
+      <button class="btn btn-g" onclick="openEntStorico()">+ Anno storico</button>
+    </div>
   </div>
   <div class="filters">
     <select id="ent-anno" onchange="entAnnoSel=this.value;renderEntrate()"></select>
@@ -1710,6 +1724,18 @@ try{ if((JSON.parse(localStorage.getItem('pat_config'))||{}).lockId) document.do
       <button class="btn btn-g" onclick="closeM('mo-snap')">Annulla</button>
       <button class="btn btn-p" onclick="saveSnap()">Salva snapshot</button>
     </div>
+  </div>
+</div>
+
+<!-- MODAL CONTROLLO VISITE (messaggio mensile di Risveglio) -->
+<div class="overlay" id="mo-vis">
+  <div class="modal" style="width:460px">
+    <h3>✓ Controllo visite</h3>
+    <textarea id="vc-testo" class="vc-testo" rows="3" placeholder="Incolla qui il messaggio «Visite di…» di Telegram" aria-label="Messaggio di Telegram"></textarea>
+    <button type="button" class="vc-vai" onclick="vcControlla()">Controlla</button>
+    <div id="vc-mesi"></div>
+    <div id="vc-out" aria-live="polite"></div>
+    <div class="mf"><button class="btn btn-g" onclick="closeM('mo-vis')">Chiudi</button></div>
   </div>
 </div>
 
@@ -3089,6 +3115,7 @@ function openMov(id){
   // sbaglierebbe i saldi. Ci si arrivava dalla ricerca globale.
   if(m&&m.tipo==='trasferimento'){ alert('Un trasferimento non si modifica da qui.\n\nPer cambiarlo eliminalo da Movimenti e rifallo con ⇄ Trasferimento.'); return; }
   eMov=id||null;
+  visTorna=false;
   // Id deciso all'APERTURA, non al salvataggio: così si può allegare lo scontrino
   // mentre si registra la spesa, che è l'unico momento in cui ce l'hai in mano.
   // Se poi si annulla, il documento resta in archivio marcato "non collegato"
@@ -3367,6 +3394,137 @@ function onMovAssetChange(){
   fg.style.display=a&&movContiAperti?'':'none';
   if(a) document.getElementById('m-bal-hint').textContent=`Saldo attuale: ${fEUR(a.eur)} — lascia vuoto per aggiornamento automatico`;
 }
+// ── CONTROLLO VISITE (26/12/2026) ──
+// Si incolla il messaggio mensile di Risveglio e si confrontano i nomi con gli incassi
+// Nutrizionista. Le due app restano scollegate. In db.visite si salvano solo le visite
+// lette (mesi) e le risposte date (esiti); tutto il resto è calcolato.
+const VC_MESI=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+const VC_TIPI={controllo:{n:'Controllo',eur:30},prima:{n:'Prima visita',eur:70},boh:{n:'Tipo mancante',eur:''}};
+let vcMese='', vcAzioni=[], visTorna=false;
+function vcDb(){
+  if(!db.visite) db.visite={};
+  if(!db.visite.mesi) db.visite.mesi={};
+  if(!db.visite.esiti) db.visite.esiti={};
+  return db.visite;
+}
+// Stesso nome anche con maiuscole, accenti o cognome prima del nome
+function vcChiave(n){ return srNorm(n).split(/\s+/).filter(Boolean).sort().join(' '); }
+function vcData(d){ return `${+d.slice(8,10)} ${VC_MESI[+d.slice(5,7)-1].slice(0,3)}`; }
+function vcLeggi(testo){
+  const t=testo.match(/Visite di (gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)/i);
+  if(!t) return null;
+  const m=VC_MESI.indexOf(t[1].toLowerCase()), ora=new Date();
+  const anno=m>ora.getMonth()?ora.getFullYear()-1:ora.getFullYear();
+  const ym=`${anno}-${String(m+1).padStart(2,'0')}`, visite=[];
+  let sez='';
+  testo.split('\n').forEach(r=>{
+    r=r.trim();
+    if(/^Controlli:/i.test(r)) sez='controllo';
+    else if(/^Prime visite:/i.test(r)) sez='prima';
+    else if(/^Annullate/i.test(r)) sez='annullata';
+    else if(/^Da controllare/i.test(r)) sez='boh';
+    const v=r.match(/^[•\-*]?\s*(?:dom|lun|mar|mer|gio|ven|sab)\s+(\d{1,2})\s+(.+)$/i);
+    if(v&&sez&&sez!=='annullata') visite.push({giorno:`${ym}-${v[1].padStart(2,'0')}`,nome:dimNormalizza(v[2]),tipo:sez});
+  });
+  return {ym,visite};
+}
+// Prima ogni visita col suo incasso dello stesso mese, poi i «paga dopo» con quel che avanza
+function vcCalcola(){
+  const d=vcDb(), usati=new Set(), righe=[];
+  const inc=db.movimenti.filter(m=>m.tipo==='entrata'&&m.cat===CLI_CAT).sort((a,b)=>a.data.localeCompare(b.data));
+  Object.keys(d.mesi).sort().forEach(ym=>{
+    const volte={};
+    [...d.mesi[ym]].sort((a,b)=>a.giorno.localeCompare(b.giorno)).forEach(v=>{
+      const base=v.giorno+'|'+vcChiave(v.nome); volte[base]=(volte[base]||0)+1;
+      const r={...v,ym,key:base+(volte[base]>1?'|'+volte[base]:'')};
+      const lontano=m=>Math.abs(new Date(m.data)-new Date(v.giorno));
+      r.mov=inc.filter(m=>!usati.has(m.id)&&m.data.startsWith(ym)&&m.cliente&&vcChiave(m.cliente)===vcChiave(v.nome))
+               .sort((a,b)=>lontano(a)-lontano(b))[0];
+      if(r.mov) usati.add(r.mov.id);
+      righe.push(r);
+    });
+  });
+  righe.forEach(r=>{
+    r.esito=d.esiti[r.key]||'';
+    if(r.mov||r.esito!=='dopo') return;
+    r.mov=inc.find(m=>!usati.has(m.id)&&m.data>=r.giorno&&m.cliente&&vcChiave(m.cliente)===vcChiave(r.nome));
+    if(r.mov) usati.add(r.mov.id);
+  });
+  return {righe,inc,usati,d};
+}
+function vcApri(){
+  const mesi=Object.keys(vcDb().mesi).sort();
+  vcMese=mesi.includes(vcMese)?vcMese:(mesi[mesi.length-1]||'');
+  document.getElementById('vc-testo').value='';
+  vcRender();
+  document.getElementById('mo-vis').classList.add('open');
+}
+function vcControlla(){
+  const letto=vcLeggi(document.getElementById('vc-testo').value);
+  if(!letto) return alert('Non riconosco il messaggio.\n\nCopia tutto il messaggio di Telegram che inizia con «Visite di…».');
+  vcDb().mesi[letto.ym]=letto.visite;
+  vcMese=letto.ym;
+  document.getElementById('vc-testo').value='';
+  save(); vcRender();
+}
+function vcNomeMese(ym){ return VC_MESI[+ym.slice(5)-1]+' '+ym.slice(0,4); }
+function vcRender(){
+  const {righe,inc,usati,d}=vcCalcola(), mesi=Object.keys(d.mesi).sort();
+  vcAzioni=[];
+  const btn=(testo,fn)=>`<button type="button" onclick="vcFai(${vcAzioni.push(fn)-1})">${testo}</button>`;
+  const riga=(titolo,destra,sotto,att,az)=>`<div class="vc-r"><div class="vc-t"><span>${titolo}</span><span>${destra}</span></div>`
+    +(sotto?`<div class="vc-s${att?' att':''}">${sotto}</div>`:'')+(az?`<div class="vc-az">${az}</div>`:'')+'</div>';
+  const chi=r=>`<b>${esc(r.nome)}</b> · ${vcData(r.giorno)}`;
+  const vedere=[], incassare=[], posto=[];
+  righe.forEach(r=>{
+    const qui=r.ym===vcMese, tipo=VC_TIPI[r.tipo].n;
+    const boh=r.tipo==='boh'?'Titolo senza «controllo» o «prima visita»: correggilo in Risveglio.':'';
+    const annulla=btn('Cambia risposta',()=>{ delete d.esiti[r.key]; });
+    if(r.mov){
+      if(!qui) return;
+      (boh?vedere:posto).push(riga(chi(r),'+'+fEUR(r.mov.importo),boh||`${tipo} · pagata il ${vcData(r.mov.data)}`,!!boh,''));
+    }else if(r.esito==='dopo'){
+      incassare.push(riga(chi(r),VC_TIPI[r.tipo].eur?VC_TIPI[r.tipo].eur+' €':'',tipo+' · in attesa del pagamento',false,
+        btn('Registra incasso',()=>vcRegistra(r))+annulla));
+    }else if(!qui) return;
+    else if(r.esito) posto.push(riga(chi(r),'',r.esito==='no'?'Non è venuta':'Va bene così',false,annulla));
+    else vedere.push(riga(chi(r),'manca l\'incasso',boh,true,
+      btn('Non è venuta',()=>{ d.esiti[r.key]='no'; })+btn('Paga dopo',()=>{ d.esiti[r.key]='dopo'; })
+      +btn('Registra incasso',()=>vcRegistra(r))+btn('Va bene così',()=>{ d.esiti[r.key]='ok'; })));
+  });
+  let senzaNome=0;
+  inc.filter(m=>vcMese&&m.data.startsWith(vcMese)&&!usati.has(m.id)&&!d.esiti['m|'+m.id]).forEach(m=>{
+    if(!m.cliente){ senzaNome++; return; }
+    vedere.push(riga(`<b>${esc(m.cliente)}</b> · ${vcData(m.data)}`,'+'+fEUR(m.importo),
+      'Incasso senza visita: aggiungi l\'appuntamento in Risveglio.',true,btn('Va bene così',()=>{ d.esiti['m|'+m.id]='ok'; })));
+  });
+  if(senzaNome) vedere.push(riga('<b>Incassi senza nome</b>',String(senzaNome),'Apri il movimento e scegli il nome in «Da chi arriva».',true,''));
+  const blocco=(t,a)=>a.length?`<div class="vc-h">${t} · ${a.length}</div>${a.join('')}`:'';
+  document.getElementById('vc-mesi').innerHTML=mesi.length?'<div class="vc-mesi">'+mesi.slice(-6).map(ym=>
+    `<button type="button" class="${ym===vcMese?'on':''}" onclick="vcMese='${ym}';vcRender()">${vcNomeMese(ym)}</button>`).join('')+'</div>':'';
+  document.getElementById('vc-out').innerHTML=!mesi.length?'':
+    (vedere.length?blocco('Da vedere',vedere):`<div class="vc-h">Niente da sistemare per ${vcNomeMese(vcMese)} ✓</div>`)
+    +blocco('Da incassare',incassare)+blocco('A posto',posto);
+}
+function vcFai(i){
+  const prima=JSON.stringify(vcDb().esiti);
+  vcAzioni[i]();
+  if(JSON.stringify(vcDb().esiti)!==prima){ save(); vcRender(); }
+}
+// Apre «Nuovo movimento» già compilato; il conto resta quello abituale
+function vcRegistra(r){
+  closeM('mo-vis');
+  openMov(null);
+  visTorna=true;
+  setMovTipo('entrata');
+  setMovCat(CLI_CAT);
+  movCliente=clientiElenco().find(n=>vcChiave(n)===vcChiave(r.nome))||r.nome;
+  renderMovCliChips();
+  document.getElementById('m-imp').value=VC_TIPI[r.tipo].eur;
+  document.getElementById('m-data').value=r.giorno>today()?today():r.giorno;
+  movAltro=false; syncMovTodayBtn(); aggiornaSalvaMov();
+}
+
 function saveMov(){
   const desc=document.getElementById('m-desc').value.trim();
   const importo=parseFloat(document.getElementById('m-imp').value)||0;
@@ -3414,6 +3572,7 @@ function saveMov(){
     if(movPal) db.palestre[cli]=movPal; else delete db.palestre[cli];
   }
   save(); closeM('mo-mov'); renderMov(); renderDash();
+  if(visTorna){ visTorna=false; vcApri(); }   // si arrivava da Controllo visite
 }
 // Eliminare un movimento annulla il suo effetto ALLA SUA DATA (saldo attuale +
 // tutti gli snapshot successivi). Corretti qui anche due bug sui trasferimenti:
